@@ -1,0 +1,26 @@
+{
+  "name": "chesswebproject",
+  "version": "1.0.0",
+  "description": "웹 브라우저에서 실시간 2인 멀티플레이어 체스 게임을 구현하는 프로젝트입니다.",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tjdgns0618/ChessWebProject.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/tjdgns0618/ChessWebProject/issues"
+  },
+  "homepage": "https://github.com/tjdgns0618/ChessWebProject#readme",
+  "dependencies": {
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  }
+}

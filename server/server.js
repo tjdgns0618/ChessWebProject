@@ -1,0 +1,107 @@
+// =====================================================
+// server.js — Step 4: Express + Socket.IO 서버
+// =====================================================
+
+const express    = require('express');
+const http       = require('http');
+const { Server } = require('socket.io');
+const path       = require('path');
+const GameManager = require('./gameManager');
+
+const app    = express();
+const server = http.createServer(app);
+const io     = new Server(server, {
+  cors: { origin: '*' },
+});
+
+const PORT = process.env.PORT || 3000;
+
+// ── 정적 파일 서빙 (client/ 폴더) ────────────────────
+app.use(express.static(path.join(__dirname, '..', 'client')));
+
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'client', 'index.html'));
+});
+
+// ── 게임 매니저 ───────────────────────────────────────
+const gm = new GameManager();
+
+// =====================================================
+// Socket.IO 이벤트
+// =====================================================
+
+io.on('connection', (socket) => {
+  console.log(`[connect]    ${socket.id}`);
+
+  // ── 방 만들기 ──────────────────────────────────────
+  socket.on('create_room', () => {
+    const roomId = gm.createRoom(socket.id);
+    socket.join(roomId);
+    socket.emit('room_created', { roomId });
+    console.log(`[room]       created ${roomId} by ${socket.id}`);
+  });
+
+  // ── 방 참가 ────────────────────────────────────────
+  socket.on('join_room', ({ roomId }) => {
+    const result = gm.joinRoom(roomId, socket.id);
+
+    if (!result.ok) {
+      socket.emit('join_error', { message: result.message });
+      return;
+    }
+
+    socket.join(roomId);
+    const room = gm.getRoom(roomId);
+
+    // 두 플레이어에게 색상 배정 및 게임 시작 알림
+    io.to(room.players.w).emit('game_start', { color: 'w', roomId });
+    io.to(room.players.b).emit('game_start', { color: 'b', roomId });
+
+    console.log(`[game]       start ${roomId} | W:${room.players.w} B:${room.players.b}`);
+  });
+
+  // ── 기물 이동 ──────────────────────────────────────
+  socket.on('move_piece', ({ roomId, move }) => {
+    const room = gm.getRoom(roomId);
+    if (!room) return;
+
+    const myColor = room.players.w === socket.id ? 'w' : 'b';
+    if (room.currentTurn !== myColor) return;
+
+    const updated = gm.applyMove(roomId, move);
+    if (!updated) return;
+
+    // 상대방에게 이동 전파
+    socket.to(roomId).emit('opponent_move', { move });
+
+    if (updated.gameOver) {
+      io.to(roomId).emit('game_over', { result: updated.result });
+      console.log(`[game]       over ${roomId} — ${JSON.stringify(updated.result)}`);
+    }
+  });
+
+  // ── 기권 ───────────────────────────────────────────
+  socket.on('resign', ({ roomId }) => {
+    const room = gm.getRoom(roomId);
+    if (!room) return;
+    const loser  = room.players.w === socket.id ? 'w' : 'b';
+    const winner = loser === 'w' ? 'b' : 'w';
+    io.to(roomId).emit('game_over', { result: { winner, reason: 'resign' } });
+    gm.removeRoom(roomId);
+  });
+
+  // ── 연결 해제 ──────────────────────────────────────
+  socket.on('disconnect', () => {
+    console.log(`[disconnect] ${socket.id}`);
+    const roomId = gm.findRoomByPlayer(socket.id);
+    if (roomId) {
+      socket.to(roomId).emit('opponent_disconnected');
+      gm.removeRoom(roomId);
+    }
+  });
+});
+
+// ── 서버 시작 ─────────────────────────────────────────
+server.listen(PORT, () => {
+  console.log(`Chess server running at http://localhost:${PORT}`);
+});

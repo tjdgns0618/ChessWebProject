@@ -43,7 +43,8 @@ class GameManager {
         w: { kingSide: true, queenSide: true },
         b: { kingSide: true, queenSide: true },
       },
-      gameOver: false,
+      gameOver:        false,
+      rematchRequests: new Set(),
     });
 
     return roomId;
@@ -143,6 +144,30 @@ class GameManager {
     }
 
     return { gameOver: false };
+  }
+
+  // ── 다시하기 요청 ──────────────────────────────────
+  requestRematch(roomId, socketId) {
+    const room = this.rooms.get(roomId);
+    if (!room) return null;
+
+    room.rematchRequests.add(socketId);
+
+    if (room.rematchRequests.size >= 2) {
+      // 양쪽 모두 동의 → 게임 상태 리셋
+      room.board           = INITIAL_BOARD.map(r => [...r]);
+      room.currentTurn     = 'w';
+      room.enPassantTarget = null;
+      room.castling        = {
+        w: { kingSide: true, queenSide: true },
+        b: { kingSide: true, queenSide: true },
+      };
+      room.gameOver        = false;
+      room.rematchRequests = new Set();
+      return { bothReady: true };
+    }
+
+    return { bothReady: false };
   }
 
   // ── 방 삭제 ────────────────────────────────────────

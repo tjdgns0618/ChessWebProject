@@ -1,6 +1,6 @@
 // =====================================================
-// chess.js — Step 3: Full Chess Game Logic (Fixed)
-// Fix: 무한 재귀 제거, 칸 색상 수정
+// chess.js — Step 5: 멀티플레이어 UX 완성
+// 추가: 보드 플립(흑), 잡은 기물, 레이블 반전
 // =====================================================
 
 // ── 기물 유니코드 맵 ──────────────────────────────────
@@ -25,18 +25,20 @@ const INITIAL_BOARD = [
 
 // ── 게임 상태 ─────────────────────────────────────────
 const state = {
-  board: null,
-  selected: null,
-  possibleMoves: [],
-  currentTurn: 'w',
-  myColor: 'w',
-  moveHistory: [],
+  board:           null,
+  selected:        null,
+  possibleMoves:   [],
+  currentTurn:     'w',
+  myColor:         'w',
+  moveHistory:     [],
   enPassantTarget: null,
   castling: {
     w: { kingSide: true, queenSide: true },
     b: { kingSide: true, queenSide: true },
   },
-  gameOver: false,
+  gameOver:     false,
+  capturedByW:  [],   // 백이 잡은 흑 기물
+  capturedByB:  [],   // 흑이 잡은 백 기물
 };
 
 // ── DOM 참조 ──────────────────────────────────────────
@@ -44,7 +46,7 @@ const boardEl    = document.getElementById('board');
 const statusEl   = document.getElementById('status-msg');
 const moveListEl = document.getElementById('move-list');
 const btnNewGame = document.getElementById('btn-new-game');
-const btnResign  = document.getElementById('btn-resign');
+// btnResign은 socket.js에서 선언 및 처리
 
 // =====================================================
 // 초기화 & 렌더링
@@ -61,18 +63,28 @@ function initGame() {
     w: { kingSide: true, queenSide: true },
     b: { kingSide: true, queenSide: true },
   };
-  state.gameOver = false;
+  state.gameOver    = false;
+  state.capturedByW = [];
+  state.capturedByB = [];
   moveListEl.innerHTML = '';
+  updateLabels();
+  updateCapturedPieces();
   renderBoard();
-  setStatus('백(White) 차례입니다. | White\'s turn.');
+  setStatus(state.myColor === 'w'
+    ? '백(White) 차례입니다. | White\'s turn.'
+    : '상대방(White) 차례입니다. | Opponent\'s turn.');
 }
 
+// ── 보드 렌더링 (흑이면 뒤집기) ──────────────────────
 function renderBoard() {
   boardEl.innerHTML = '';
   const inCheckColor = getCheckColor();
+  const flip = state.myColor === 'b';
 
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const row = flip ? 7 - i : i;
+      const col = flip ? 7 - j : j;
       boardEl.appendChild(createSquare(row, col, inCheckColor));
     }
   }
@@ -80,8 +92,6 @@ function renderBoard() {
 
 function createSquare(row, col, inCheckColor) {
   const sq = document.createElement('div');
-
-  // 수정: a1(row7,col0) = 밝은 칸 → (row+col)%2===1 이 light
   sq.classList.add('square', (row + col) % 2 === 1 ? 'light' : 'dark');
   sq.dataset.row = row;
   sq.dataset.col = col;
@@ -111,6 +121,37 @@ function createSquare(row, col, inCheckColor) {
   return sq;
 }
 
+// ── 랭크/파일 레이블 갱신 ─────────────────────────────
+function updateLabels() {
+  const flip  = state.myColor === 'b';
+  const ranks = flip
+    ? ['1','2','3','4','5','6','7','8']
+    : ['8','7','6','5','4','3','2','1'];
+  const files = flip
+    ? ['h','g','f','e','d','c','b','a']
+    : ['a','b','c','d','e','f','g','h'];
+
+  document.querySelectorAll('.rank-labels span')
+    .forEach((s, i) => { s.textContent = ranks[i]; });
+  document.querySelectorAll('.file-labels span')
+    .forEach((s, i) => { s.textContent = files[i]; });
+}
+
+// ── 잡은 기물 표시 ────────────────────────────────────
+function updateCapturedPieces() {
+  const myEl  = document.getElementById('my-captured');
+  const oppEl = document.getElementById('opponent-captured');
+  if (!myEl || !oppEl) return;
+
+  // 내가 잡은 기물 = 내 색이 포획한 목록
+  // 상대가 잡은 기물 = 상대 색이 포획한 목록
+  const myCap  = state.myColor === 'w' ? state.capturedByW : state.capturedByB;
+  const oppCap = state.myColor === 'w' ? state.capturedByB : state.capturedByW;
+
+  myEl.textContent  = myCap.map(p => PIECES[p]).join('');
+  oppEl.textContent = oppCap.map(p => PIECES[p]).join('');
+}
+
 // =====================================================
 // 클릭 처리 & 이동
 // =====================================================
@@ -135,12 +176,12 @@ function onSquareClick(row, col) {
 }
 
 function applyMove(fromRow, fromCol, toRow, toCol) {
-  const board   = state.board;
-  const piece   = board[fromRow][fromCol];
-  const color   = piece[0];
-  const type    = piece[1];
-  let captured  = board[toRow][toCol];
-  let notation  = '';
+  const board  = state.board;
+  const piece  = board[fromRow][fromCol];
+  const color  = piece[0];
+  const type   = piece[1];
+  let captured = board[toRow][toCol];
+  let notation = '';
 
   // 앙파상
   if (type === 'P' && state.enPassantTarget &&
@@ -150,7 +191,14 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
     board[capRow][toCol] = null;
   }
 
-  // 캐슬링
+  // 포획 기물 기록
+  if (captured) {
+    if (color === 'w') state.capturedByW.push(captured);
+    else               state.capturedByB.push(captured);
+    updateCapturedPieces();
+  }
+
+  // 캐슬링 — 룩 이동
   if (type === 'K' && Math.abs(toCol - fromCol) === 2) {
     const rookFrom = toCol > fromCol ? 7 : 0;
     const rookTo   = toCol > fromCol ? toCol - 1 : toCol + 1;
@@ -178,7 +226,7 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
     if (fromCol === 0) state.castling[color].queenSide = false;
   }
 
-  // 폰 프로모션 (자동 퀸 승격)
+  // 폰 프로모션 (자동 퀸)
   const promoRow = color === 'w' ? 0 : 7;
   if (type === 'P' && toRow === promoRow) {
     board[toRow][toCol] = color + 'Q';
@@ -203,11 +251,12 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
 // =====================================================
 
 function checkGameState() {
-  const color    = state.currentTurn;
-  const inCheck  = isInCheck(color, state.board);
+  const color   = state.currentTurn;
+  const inCheck = isInCheck(color, state.board);
   const hasMoves = hasAnyLegalMove(color, state.board);
-  const label    = color === 'w' ? '백(White)' : '흑(Black)';
-  const opp      = color === 'w' ? '흑(Black)' : '백(White)';
+  const isMine  = color === state.myColor;
+  const label   = color === 'w' ? '백(White)' : '흑(Black)';
+  const opp     = color === 'w' ? '흑(Black)' : '백(White)';
 
   if (!hasMoves) {
     state.gameOver = true;
@@ -215,9 +264,12 @@ function checkGameState() {
       ? '체크메이트! ' + opp + ' 승리! | Checkmate! ' + opp + ' wins!'
       : '스테일메이트! 무승부! | Stalemate! Draw!');
   } else if (inCheck) {
-    setStatus('체크! ' + label + ' 차례입니다. | Check! ' + label + '\'s turn.');
+    setStatus((isMine ? '⚠️ 체크! 내 차례입니다.' : '⚠️ 체크! 상대 차례입니다.')
+      + ' | Check! ' + label + '\'s turn.');
   } else {
-    setStatus(label + ' 차례입니다. | ' + label + '\'s turn.');
+    setStatus(isMine
+      ? '내 차례입니다. | Your turn.'
+      : '상대방 차례입니다. | Opponent\'s turn.');
   }
   renderBoard();
 }
@@ -304,12 +356,9 @@ function knightMoves(row, col, board, color) {
     });
 }
 
-// ── 킹 (캐슬링 포함) ─────────────────────────────────
-// [핵심 수정] 캐슬링 체크 시 isSquareAttacked 사용 (isInCheck 아님)
-// → 무한 재귀 방지
+// ── 킹 (캐슬링 포함, 재귀 방지) ──────────────────────
 function kingMoves(row, col, board, color) {
   const moves = [];
-
   for (let dr = -1; dr <= 1; dr++) {
     for (let dc = -1; dc <= 1; dc++) {
       if (dr === 0 && dc === 0) continue;
@@ -319,8 +368,6 @@ function kingMoves(row, col, board, color) {
       }
     }
   }
-
-  // 캐슬링: isInCheck 대신 isSquareAttacked 직접 호출하여 재귀 방지
   const castleRow = color === 'w' ? 7 : 0;
   if (row === castleRow && col === 4 &&
       !isSquareAttacked(castleRow, 4, color, board)) {
@@ -337,7 +384,6 @@ function kingMoves(row, col, board, color) {
       moves.push({ row: castleRow, col: 2 });
     }
   }
-
   return moves;
 }
 
@@ -351,8 +397,6 @@ function isInCheck(color, board) {
   return isSquareAttacked(king.row, king.col, color, board);
 }
 
-// [핵심 수정] 공격 판정에는 getAttackMoves 사용 (캐슬링 제외)
-// → kingMoves → isSquareAttacked 재귀 완전 차단
 function isSquareAttacked(row, col, color, board) {
   const opp = color === 'w' ? 'b' : 'w';
   for (let r = 0; r < 8; r++) {
@@ -367,7 +411,6 @@ function isSquareAttacked(row, col, color, board) {
   return false;
 }
 
-// 공격 가능한 칸 목록 (킹은 캐슬링 제외 — 재귀 방지)
 function getAttackMoves(row, col, board, color) {
   const piece = board[row][col];
   if (!piece || piece[0] !== color) return [];
@@ -378,12 +421,11 @@ function getAttackMoves(row, col, board, color) {
     case 'Q': return slidingMoves(row, col, board, color,
                 [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]);
     case 'N': return knightMoves(row, col, board, color);
-    case 'K': return kingAdjacentMoves(row, col, board, color); // 캐슬링 없음
+    case 'K': return kingAdjacentMoves(row, col, board, color);
     default:  return [];
   }
 }
 
-// 킹 인접 1칸만 (캐슬링 제외)
 function kingAdjacentMoves(row, col, board, color) {
   const moves = [];
   for (let dr = -1; dr <= 1; dr++) {
@@ -454,7 +496,9 @@ function clearSelection() {
   renderBoard();
 }
 
-function setStatus(msg) { statusEl.textContent = msg; }
+function setStatus(msg) {
+  if (statusEl) statusEl.textContent = msg;
+}
 
 function addMoveHistory(notation) {
   state.moveHistory.push(notation);
@@ -464,22 +508,7 @@ function addMoveHistory(notation) {
   moveListEl.scrollTop = moveListEl.scrollHeight;
 }
 
-// btn-new-game은 로비 UI에서 제거됨 — null 안전 처리
 if (btnNewGame) {
   btnNewGame.addEventListener('click', initGame);
 }
-
-// btn-resign은 socket.js에서 처리 (서버 연동)
-// chess.js 단독 실행 시(로컬 테스트)에만 동작하도록 fallback
-if (btnResign) {
-  btnResign.addEventListener('click', () => {
-    if (state.gameOver) return;
-    const loser  = state.myColor === 'w' ? '백(White)' : '흑(Black)';
-    const winner = state.myColor === 'w' ? '흑(Black)' : '백(White)';
-    state.gameOver = true;
-    setStatus(loser + ' 기권. ' + winner + ' 승리! | ' + loser + ' resigned. ' + winner + ' wins!');
-  });
-}
-
-// 초기 보드 상태 세팅 (socket.js가 로비를 보여주기 전 state 초기화)
-initGame();
+// btnResign 이벤트는 socket.js에서 처리

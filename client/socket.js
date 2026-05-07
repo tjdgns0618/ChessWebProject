@@ -111,9 +111,9 @@ socket.on('game_start', ({ color, roomId }) => {
   initGame();
 });
 
-// 상대방 이동 수신 → 보드에 적용
+// 상대방 이동 수신 → 서버 재전송 없이 보드에만 적용
 socket.on('opponent_move', ({ move }) => {
-  applyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
+  _origApplyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
 });
 
 // 게임 종료

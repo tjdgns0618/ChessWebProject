@@ -44,7 +44,7 @@ const boardEl    = document.getElementById('board');
 const statusEl   = document.getElementById('status-msg');
 const moveListEl = document.getElementById('move-list');
 const btnNewGame = document.getElementById('btn-new-game');
-const btnResign  = document.getElementById('btn-resign');
+// btnResign은 socket.js에서 선언 및 처리
 
 // =====================================================
 // 초기화 & 렌더링
@@ -469,17 +469,7 @@ if (btnNewGame) {
   btnNewGame.addEventListener('click', initGame);
 }
 
-// btn-resign은 socket.js에서 처리 (서버 연동)
-// chess.js 단독 실행 시(로컬 테스트)에만 동작하도록 fallback
-if (btnResign) {
-  btnResign.addEventListener('click', () => {
-    if (state.gameOver) return;
-    const loser  = state.myColor === 'w' ? '백(White)' : '흑(Black)';
-    const winner = state.myColor === 'w' ? '흑(Black)' : '백(White)';
-    state.gameOver = true;
-    setStatus(loser + ' 기권. ' + winner + ' 승리! | ' + loser + ' resigned. ' + winner + ' wins!');
-  });
-}
+// btnResign 이벤트는 socket.js에서 처리
 
-// 초기 보드 상태 세팅 (socket.js가 로비를 보여주기 전 state 초기화)
-initGame();
+// initGame()은 socket.js의 game_start 이벤트에서 호출됨
+// 여기서 직접 호출하지 않음 (로비 화면이 기본)

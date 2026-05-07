@@ -80,6 +80,24 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ── 다시하기 요청 ──────────────────────────────────
+  socket.on('request_rematch', ({ roomId }) => {
+    const result = gm.requestRematch(roomId, socket.id);
+    if (!result) return;
+
+    if (result.bothReady) {
+      const room = gm.getRoom(roomId);
+      // 색상 유지하여 게임 재시작
+      io.to(room.players.w).emit('rematch_start', { color: 'w', roomId });
+      io.to(room.players.b).emit('rematch_start', { color: 'b', roomId });
+      console.log(`[rematch]    ${roomId}`);
+    } else {
+      // 한 명만 요청 → 상대방에게 알림
+      socket.to(roomId).emit('rematch_requested');
+      socket.emit('rematch_waiting');
+    }
+  });
+
   // ── 기권 ───────────────────────────────────────────
   socket.on('resign', ({ roomId }) => {
     const room = gm.getRoom(roomId);

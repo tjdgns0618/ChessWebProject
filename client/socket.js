@@ -82,19 +82,30 @@ btnLobby.addEventListener('click', () => {
 // ── 다시하기 (게임 종료 후) ────────────────────────────
 if (btnRematch) {
   btnRematch.addEventListener('click', () => {
-    state.roomId   = null;
-    state.gameOver = false;
-    inputRoomId.value = '';
-    setLobbyStatus('새 게임을 시작하려면 방을 만드세요. | Create a room for a new game.', false);
-    btnRematch.classList.add('hidden');
-    showScreen('lobby');
+    if (!state.roomId) return;
+    socket.emit('request_rematch', { roomId: state.roomId });
+    btnRematch.textContent = '✓ 대기 중... | Waiting...';
+    btnRematch.disabled    = true;
   });
 }
 
 // ── 게임 종료 시 버튼 상태 ───────────────────────────
 function onGameOver() {
   btnResign.disabled = true;
-  if (btnRematch) btnRematch.classList.remove('hidden');
+  if (btnRematch) {
+    btnRematch.textContent = '다시하기 (Rematch)';
+    btnRematch.disabled    = false;
+    btnRematch.classList.remove('hidden');
+  }
+}
+
+// ── 다시하기 버튼 초기화 ─────────────────────────────
+function resetRematchBtn() {
+  if (btnRematch) {
+    btnRematch.textContent = '다시하기 (Rematch)';
+    btnRematch.disabled    = false;
+    btnRematch.classList.add('hidden');
+  }
 }
 
 // =====================================================
@@ -114,8 +125,8 @@ socket.on('join_error', ({ message }) => {
   setLobbyStatus(message, true);
 });
 
-// 게임 시작 → 색상 배정 + 게임 화면 전환
-socket.on('game_start', ({ color, roomId }) => {
+// ── 게임 시작 공통 처리 ───────────────────────────────
+function startGame(color, roomId) {
   state.myColor = color;
   state.roomId  = roomId;
   sideRoomId.textContent = roomId;
@@ -126,10 +137,14 @@ socket.on('game_start', ({ color, roomId }) => {
     color === 'w' ? '상대방 (Black ♚)' : '상대방 (White ♔)';
 
   btnResign.disabled = false;
-  if (btnRematch) btnRematch.classList.add('hidden');
-
+  resetRematchBtn();
   showScreen('game');
   initGame();  // updateLabels() 포함
+}
+
+// 게임 시작 → 색상 배정 + 게임 화면 전환
+socket.on('game_start', ({ color, roomId }) => {
+  startGame(color, roomId);
 });
 
 // 상대방 이동 수신 → 원본 함수로 직접 적용 (서버 재전송 없음)
@@ -157,6 +172,26 @@ socket.on('game_over', ({ result }) => {
   }
   setStatus(msg);
   onGameOver();
+});
+
+// 내가 다시하기 요청 → 상대 응답 대기 중 (서버 확인)
+socket.on('rematch_waiting', () => {
+  setStatus('✓ 다시하기 요청 완료. 상대방의 확인을 기다리는 중... | Waiting for opponent...');
+});
+
+// 상대방이 다시하기 요청 → 내 버튼 강조
+socket.on('rematch_requested', () => {
+  setStatus('🔔 상대방이 다시하기를 요청했습니다! 수락하려면 다시하기를 누르세요. | Opponent wants a rematch!');
+  if (btnRematch) {
+    btnRematch.textContent = '✓ 다시하기 수락 (Accept Rematch)';
+    btnRematch.disabled    = false;
+    btnRematch.classList.remove('hidden');
+  }
+});
+
+// 양쪽 모두 동의 → 게임 재시작 (같은 방, 색상 유지)
+socket.on('rematch_start', ({ color, roomId }) => {
+  startGame(color, roomId);
 });
 
 // 상대방 연결 해제

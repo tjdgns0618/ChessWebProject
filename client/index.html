@@ -10,65 +10,111 @@
 
   <div class="app">
 
-    <!-- 상단 헤더 -->
-    <header class="header">
+    <!-- ===== 로비 화면 ===== -->
+    <div class="lobby" id="lobby">
       <h1>&#9822; Chess Web</h1>
-      <div class="status-bar">
-        <span id="status-msg">게임을 시작하려면 방을 만들거나 참가하세요.</span>
-      </div>
-    </header>
+      <p class="lobby-desc">실시간 2인 체스 | 2-Player Online Chess</p>
 
-    <main class="main">
-
-      <!-- 상대방 정보 -->
-      <div class="player-info opponent">
-        <span class="player-color opponent-color">&#9679;</span>
-        <span class="player-name" id="opponent-name">대기 중...</span>
-        <div class="captured-pieces" id="opponent-captured"></div>
+      <div class="lobby-card">
+        <button class="btn btn-primary btn-full" id="btn-create">
+          방 만들기 (Create Room)
+        </button>
       </div>
 
-      <!-- 체스 보드 영역 -->
-      <div class="board-wrapper">
-        <!-- 좌측 행 번호 (8~1) -->
-        <div class="rank-labels">
-          <span>8</span><span>7</span><span>6</span><span>5</span>
-          <span>4</span><span>3</span><span>2</span><span>1</span>
+      <div class="lobby-divider">또는 (or)</div>
+
+      <div class="lobby-card">
+        <input
+          type="text"
+          id="input-room-id"
+          class="room-input"
+          placeholder="방 코드 입력 (Room Code)"
+          maxlength="6"
+        />
+        <button class="btn btn-secondary btn-full" id="btn-join">
+          방 참가 (Join Room)
+        </button>
+      </div>
+
+      <p class="lobby-status" id="lobby-status"></p>
+    </div>
+
+    <!-- ===== 대기 화면 (방 생성 후 상대 기다리는 중) ===== -->
+    <div class="waiting hidden" id="waiting">
+      <h2>&#9203; 상대방을 기다리는 중... | Waiting for opponent...</h2>
+      <div class="room-code-box">
+        <span>방 코드 (Room Code)</span>
+        <strong id="display-room-id"></strong>
+        <button class="btn btn-copy" id="btn-copy">복사 (Copy)</button>
+      </div>
+      <p class="waiting-hint">위 코드를 상대방에게 공유하세요.</p>
+    </div>
+
+    <!-- ===== 게임 화면 ===== -->
+    <div class="game hidden" id="game">
+
+      <header class="header">
+        <h1>&#9822; Chess Web</h1>
+        <div class="status-bar">
+          <span id="status-msg">게임 준비 중...</span>
+        </div>
+      </header>
+
+      <main class="main">
+
+        <!-- 상대방 정보 -->
+        <div class="player-info opponent">
+          <span class="player-color opponent-color">&#9679;</span>
+          <span class="player-name" id="opponent-name">상대방</span>
+          <div class="captured-pieces" id="opponent-captured"></div>
         </div>
 
         <!-- 체스 보드 -->
-        <div class="board" id="board"></div>
-      </div>
+        <div class="board-wrapper">
+          <div class="rank-labels">
+            <span>8</span><span>7</span><span>6</span><span>5</span>
+            <span>4</span><span>3</span><span>2</span><span>1</span>
+          </div>
+          <div class="board" id="board"></div>
+        </div>
 
-      <!-- 하단 열 레이블 (a~h) -->
-      <div class="file-labels">
-        <span>a</span><span>b</span><span>c</span><span>d</span>
-        <span>e</span><span>f</span><span>g</span><span>h</span>
-      </div>
+        <!-- 파일 레이블 -->
+        <div class="file-labels">
+          <span>a</span><span>b</span><span>c</span><span>d</span>
+          <span>e</span><span>f</span><span>g</span><span>h</span>
+        </div>
 
-      <!-- 현재 플레이어 정보 -->
-      <div class="player-info me">
-        <span class="player-color my-color">&#9679;</span>
-        <span class="player-name" id="my-name">나 (White)</span>
-        <div class="captured-pieces" id="my-captured"></div>
-      </div>
+        <!-- 내 정보 -->
+        <div class="player-info me">
+          <span class="player-color my-color">&#9679;</span>
+          <span class="player-name" id="my-name">나</span>
+          <div class="captured-pieces" id="my-captured"></div>
+        </div>
 
-    </main>
+      </main>
 
-    <!-- 우측 패널: 이동 기록 + 버튼 -->
-    <aside class="side-panel">
-      <div class="move-history">
-        <h3>Move History / 이동 기록</h3>
-        <ol id="move-list"></ol>
-      </div>
-      <div class="controls">
-        <button class="btn btn-primary" id="btn-new-game">새 게임 (New Game)</button>
-        <button class="btn btn-secondary" id="btn-resign">기권 (Resign)</button>
-      </div>
-    </aside>
+      <!-- 사이드 패널 -->
+      <aside class="side-panel">
+        <div class="room-info">
+          <span>방 코드: </span>
+          <strong id="side-room-id"></strong>
+        </div>
+        <div class="move-history">
+          <h3>Move History / 이동 기록</h3>
+          <ol id="move-list"></ol>
+        </div>
+        <div class="controls">
+          <button class="btn btn-secondary" id="btn-resign">기권 (Resign)</button>
+          <button class="btn btn-outline"   id="btn-lobby">로비로 (Lobby)</button>
+        </div>
+      </aside>
 
-  </div>
+    </div><!-- /game -->
+
+  </div><!-- /app -->
 
   <script src="chess.js"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="socket.js"></script>
 </body>
 </html>

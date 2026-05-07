@@ -464,13 +464,22 @@ function addMoveHistory(notation) {
   moveListEl.scrollTop = moveListEl.scrollHeight;
 }
 
-btnNewGame.addEventListener('click', initGame);
-btnResign.addEventListener('click', () => {
-  if (state.gameOver) return;
-  const loser  = state.myColor === 'w' ? '백(White)' : '흑(Black)';
-  const winner = state.myColor === 'w' ? '흑(Black)' : '백(White)';
-  state.gameOver = true;
-  setStatus(loser + ' 기권. ' + winner + ' 승리! | ' + loser + ' resigned. ' + winner + ' wins!');
-});
+// btn-new-game은 로비 UI에서 제거됨 — null 안전 처리
+if (btnNewGame) {
+  btnNewGame.addEventListener('click', initGame);
+}
 
+// btn-resign은 socket.js에서 처리 (서버 연동)
+// chess.js 단독 실행 시(로컬 테스트)에만 동작하도록 fallback
+if (btnResign) {
+  btnResign.addEventListener('click', () => {
+    if (state.gameOver) return;
+    const loser  = state.myColor === 'w' ? '백(White)' : '흑(Black)';
+    const winner = state.myColor === 'w' ? '흑(Black)' : '백(White)';
+    state.gameOver = true;
+    setStatus(loser + ' 기권. ' + winner + ' 승리! | ' + loser + ' resigned. ' + winner + ' wins!');
+  });
+}
+
+// 초기 보드 상태 세팅 (socket.js가 로비를 보여주기 전 state 초기화)
 initGame();

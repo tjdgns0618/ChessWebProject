@@ -247,6 +247,143 @@ body {
 .btn-primary   { background: #4caf50; color: #fff; }
 .btn-secondary { background: #e53935; color: #fff; }
 
+/* ===== Hidden utility ===== */
+.hidden { display: none !important; }
+
+/* ===== Lobby ===== */
+.lobby {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 16px;
+  padding: 24px;
+}
+
+.lobby h1 { font-size: 2.4rem; letter-spacing: 2px; }
+
+.lobby-desc { color: #aaa; font-size: 0.95rem; margin-bottom: 8px; }
+
+.lobby-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+}
+
+.lobby-divider {
+  color: #666;
+  font-size: 0.85rem;
+  position: relative;
+  text-align: center;
+  width: 100%;
+  max-width: 320px;
+}
+
+.lobby-divider::before,
+.lobby-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 40%;
+  height: 1px;
+  background: #444;
+}
+.lobby-divider::before { left: 0; }
+.lobby-divider::after  { right: 0; }
+
+.room-input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #555;
+  background: #222;
+  color: #eee;
+  font-size: 1rem;
+  text-align: center;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+.room-input:focus { outline: 2px solid #4caf50; border-color: transparent; }
+
+.btn-full  { width: 100%; }
+.btn-outline {
+  background: transparent;
+  border: 1px solid #666;
+  color: #aaa;
+}
+.btn-outline:hover { border-color: #aaa; color: #eee; }
+
+.lobby-status { font-size: 0.85rem; min-height: 1.2em; }
+
+/* ===== Waiting ===== */
+.waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+}
+
+.waiting h2 { font-size: 1.3rem; color: #ccc; }
+
+.room-code-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #222;
+  border: 1px solid #555;
+  border-radius: 10px;
+  padding: 16px 24px;
+  font-size: 1rem;
+}
+
+.room-code-box strong {
+  font-size: 2rem;
+  letter-spacing: 6px;
+  color: #4caf50;
+}
+
+.btn-copy {
+  padding: 6px 12px;
+  background: #333;
+  color: #ccc;
+  border: 1px solid #555;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: background 0.15s;
+}
+.btn-copy:hover { background: #444; }
+
+.waiting-hint { color: #666; font-size: 0.85rem; }
+
+/* ===== Game screen ===== */
+.game {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr 220px;
+  gap: 16px;
+  padding: 24px;
+  max-width: 800px;
+  margin: 0 auto;
+  min-height: 100vh;
+}
+
+.room-info {
+  font-size: 0.8rem;
+  color: #666;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #333;
+}
+
+.room-info strong { color: #4caf50; letter-spacing: 2px; }
+
 /* ===== Responsive ===== */
 @media (max-width: 640px) {
   .app {

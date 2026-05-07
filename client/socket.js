@@ -1,8 +1,7 @@
 // =====================================================
-// socket.js — Step 4/5: 소켓 통신 + 로비 UI 연동
+// socket.js — Step 5: 멀티플레이어 완성
 // =====================================================
 
-// ── Socket.IO 연결 (서버와 같은 origin) ──────────────
 const socket = io();
 
 // ── 화면 요소 ─────────────────────────────────────────
@@ -18,6 +17,7 @@ const btnCopy       = document.getElementById('btn-copy');
 const sideRoomId    = document.getElementById('side-room-id');
 const btnResign     = document.getElementById('btn-resign');
 const btnLobby      = document.getElementById('btn-lobby');
+const btnRematch    = document.getElementById('btn-rematch');
 
 // ── 화면 전환 ─────────────────────────────────────────
 function showScreen(name) {
@@ -79,6 +79,24 @@ btnLobby.addEventListener('click', () => {
   showScreen('lobby');
 });
 
+// ── 다시하기 (게임 종료 후) ────────────────────────────
+if (btnRematch) {
+  btnRematch.addEventListener('click', () => {
+    state.roomId   = null;
+    state.gameOver = false;
+    inputRoomId.value = '';
+    setLobbyStatus('새 게임을 시작하려면 방을 만드세요. | Create a room for a new game.', false);
+    btnRematch.classList.add('hidden');
+    showScreen('lobby');
+  });
+}
+
+// ── 게임 종료 시 버튼 상태 ───────────────────────────
+function onGameOver() {
+  btnResign.disabled = true;
+  if (btnRematch) btnRematch.classList.remove('hidden');
+}
+
 // =====================================================
 // 서버 이벤트 수신
 // =====================================================
@@ -107,11 +125,14 @@ socket.on('game_start', ({ color, roomId }) => {
   document.getElementById('opponent-name').textContent =
     color === 'w' ? '상대방 (Black ♚)' : '상대방 (White ♔)';
 
+  btnResign.disabled = false;
+  if (btnRematch) btnRematch.classList.add('hidden');
+
   showScreen('game');
-  initGame();
+  initGame();  // updateLabels() 포함
 });
 
-// 상대방 이동 수신 → 서버 재전송 없이 보드에만 적용
+// 상대방 이동 수신 → 원본 함수로 직접 적용 (서버 재전송 없음)
 socket.on('opponent_move', ({ move }) => {
   _origApplyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
 });
@@ -121,25 +142,32 @@ socket.on('game_over', ({ result }) => {
   state.gameOver = true;
   let msg = '';
   if (result.reason === 'checkmate') {
-    const w = result.winner === 'w' ? '백(White)' : '흑(Black)';
-    msg = '체크메이트! ' + w + ' 승리! | Checkmate! ' + w + ' wins!';
+    const winner = result.winner === 'w' ? '백(White)' : '흑(Black)';
+    const isMyWin = result.winner === state.myColor;
+    msg = isMyWin
+      ? '🏆 체크메이트! 내가 이겼습니다! | You win by checkmate!'
+      : '💀 체크메이트! 상대방이 이겼습니다. | Opponent wins by checkmate!';
   } else if (result.reason === 'stalemate') {
-    msg = '스테일메이트! 무승부! | Stalemate! Draw!';
+    msg = '🤝 스테일메이트! 무승부! | Stalemate! Draw!';
   } else if (result.reason === 'resign') {
-    const w = result.winner === 'w' ? '백(White)' : '흑(Black)';
-    msg = '기권! ' + w + ' 승리! | ' + w + ' wins by resignation!';
+    const isMyWin = result.winner === state.myColor;
+    msg = isMyWin
+      ? '🏆 상대방이 기권했습니다! | Opponent resigned. You win!'
+      : '🏳️ 기권했습니다. | You resigned.';
   }
   setStatus(msg);
+  onGameOver();
 });
 
 // 상대방 연결 해제
 socket.on('opponent_disconnected', () => {
   state.gameOver = true;
-  setStatus('상대방이 연결을 끊었습니다. | Opponent disconnected.');
+  setStatus('⚠️ 상대방이 연결을 끊었습니다. | Opponent disconnected.');
+  onGameOver();
 });
 
 socket.on('disconnect', () => {
-  setStatus('서버 연결이 끊어졌습니다. | Disconnected from server.');
+  setStatus('⚠️ 서버 연결이 끊어졌습니다. | Disconnected from server.');
 });
 
 // =====================================================
@@ -150,7 +178,6 @@ const _origApplyMove = applyMove;
 
 window.applyMove = function(fromRow, fromCol, toRow, toCol) {
   if (state.roomId) {
-    // 멀티플레이어: 내 차례만 허용
     if (state.currentTurn !== state.myColor) return;
     _origApplyMove(fromRow, fromCol, toRow, toCol);
     socket.emit('move_piece', {
@@ -158,11 +185,10 @@ window.applyMove = function(fromRow, fromCol, toRow, toCol) {
       move:   { fromRow, fromCol, toRow, toCol },
     });
   } else {
-    // 로컬 1인 모드 (서버 없이 직접 열기)
     _origApplyMove(fromRow, fromCol, toRow, toCol);
   }
 };
 
-// ── state 확장 + 로비 화면으로 시작 ─────────────────
+// ── 초기화 ───────────────────────────────────────────
 state.roomId = null;
 showScreen('lobby');

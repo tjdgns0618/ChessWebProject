@@ -1,0 +1,263 @@
+/* ===== Reset & Base ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --light-square: #f0d9b5;
+  --dark-square:  #b58863;
+  --highlight-selected: rgba(20, 85, 30, 0.5);
+  --highlight-move:     rgba(20, 85, 30, 0.3);
+  --highlight-check:    rgba(220, 50, 50, 0.6);
+  --board-size: min(480px, 90vw);
+  --square-size: calc(var(--board-size) / 8);
+}
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* ===== App Layout ===== */
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr 220px;
+  gap: 16px;
+  padding: 24px;
+  max-width: 800px;
+  width: 100%;
+}
+
+/* ===== Header ===== */
+.header {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.header h1 {
+  font-size: 2rem;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+}
+
+.status-bar {
+  font-size: 0.9rem;
+  color: #aaa;
+  min-height: 1.4em;
+}
+
+/* ===== Main (board area) ===== */
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ===== Player Info ===== */
+.player-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: var(--board-size);
+  font-size: 0.95rem;
+}
+
+.opponent-color { color: #222; text-shadow: 0 0 1px #fff; }
+.my-color       { color: #fff; text-shadow: 0 0 1px #333; }
+
+.captured-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  font-size: 1.1rem;
+  margin-left: auto;
+}
+
+/* ===== Board Wrapper ===== */
+.board-wrapper {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* ===== Rank Labels (8~1) ===== */
+.rank-labels {
+  display: flex;
+  flex-direction: column;
+  height: var(--board-size);
+}
+
+.rank-labels span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: #aaa;
+  width: 16px;
+}
+
+/* ===== File Labels (a~h) ===== */
+.file-labels {
+  display: flex;
+  width: var(--board-size);
+  margin-left: 20px;
+}
+
+.file-labels span {
+  flex: 1;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #aaa;
+}
+
+/* ===== Chess Board ===== */
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, var(--square-size));
+  grid-template-rows:    repeat(8, var(--square-size));
+  width: var(--board-size);
+  height: var(--board-size);
+  border: 3px solid #555;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+
+/* ===== Individual Square ===== */
+.square {
+  width: var(--square-size);
+  height: var(--square-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.1s;
+  user-select: none;
+}
+
+.square.light { background-color: var(--light-square); }
+.square.dark  { background-color: var(--dark-square); }
+
+/* ===== Highlight States ===== */
+.square.selected {
+  background-color: var(--highlight-selected) !important;
+  box-shadow: inset 0 0 0 3px rgba(20, 85, 30, 0.8);
+}
+
+/* 이동 가능한 칸: 작은 원 */
+.square.possible-move::after {
+  content: '';
+  position: absolute;
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(20, 85, 30, 0.45);
+  pointer-events: none;
+}
+
+/* 이동 가능하지만 기물이 있는 칸: 링 */
+.square.possible-capture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 4px solid rgba(20, 85, 30, 0.5);
+  pointer-events: none;
+}
+
+/* 체크 상태 */
+.square.in-check {
+  background-color: var(--highlight-check) !important;
+}
+
+/* ===== Chess Pieces ===== */
+.piece {
+  font-size: calc(var(--square-size) * 0.78);
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(1px 1px 1px rgba(0,0,0,0.4));
+  transition: transform 0.1s;
+}
+
+.square:hover .piece {
+  transform: scale(1.08);
+}
+
+/* ===== Side Panel ===== */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 32px;
+}
+
+.move-history h3 {
+  font-size: 0.9rem;
+  color: #aaa;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #444;
+  padding-bottom: 4px;
+}
+
+#move-list {
+  list-style: decimal inside;
+  font-size: 0.85rem;
+  color: #ccc;
+  max-height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#move-list li { padding: 2px 4px; border-radius: 3px; }
+#move-list li:nth-child(odd)  { background: rgba(255,255,255,0.04); }
+
+/* ===== Buttons ===== */
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn {
+  padding: 10px 14px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  cursor: pointer;
+  font-weight: 600;
+  transition: opacity 0.15s, transform 0.1s;
+}
+
+.btn:hover  { opacity: 0.85; transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+
+.btn-primary   { background: #4caf50; color: #fff; }
+.btn-secondary { background: #e53935; color: #fff; }
+
+/* ===== Responsive ===== */
+@media (max-width: 640px) {
+  .app {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .side-panel {
+    padding-top: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .move-history { flex: 1; min-width: 160px; }
+  .controls { flex-direction: row; }
+}

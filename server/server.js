@@ -2,6 +2,8 @@
 // server.js — Step 4: Express + Socket.IO 서버
 // =====================================================
 
+require('dotenv').config();
+
 const express    = require('express');
 const http       = require('http');
 const { Server } = require('socket.io');
@@ -9,6 +11,7 @@ const path       = require('path');
 const GameManager = require('./gameManager');
 
 const app    = express();
+app.set('trust proxy', 1);  // Render/Railway 등 리버스 프록시 뒤에서 정확한 IP 처리
 const server = http.createServer(app);
 const io     = new Server(server, {
   cors: { origin: '*' },
@@ -98,14 +101,26 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ── 시간 초과 ──────────────────────────────────────
+  socket.on('timeout', ({ roomId }) => {
+    const room = gm.getRoom(roomId);
+    if (!room || room.gameOver) return;
+    const loser  = room.players.w === socket.id ? 'w' : 'b';
+    const winner = loser === 'w' ? 'b' : 'w';
+    room.gameOver = true;
+    io.to(roomId).emit('game_over', { result: { winner, reason: 'timeout' } });
+    console.log(`[timeout]    ${roomId} — ${loser} timed out`);
+  });
+
   // ── 기권 ───────────────────────────────────────────
   socket.on('resign', ({ roomId }) => {
     const room = gm.getRoom(roomId);
-    if (!room) return;
+    if (!room || room.gameOver) return;
     const loser  = room.players.w === socket.id ? 'w' : 'b';
     const winner = loser === 'w' ? 'b' : 'w';
+    room.gameOver = true;
     io.to(roomId).emit('game_over', { result: { winner, reason: 'resign' } });
-    gm.removeRoom(roomId);
+    console.log(`[resign]     ${roomId} — ${loser} resigned`);
   });
 
   // ── 연결 해제 ──────────────────────────────────────

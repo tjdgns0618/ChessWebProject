@@ -384,17 +384,135 @@ body {
 
 .room-info strong { color: #4caf50; letter-spacing: 2px; }
 
+/* ===== Step 6: 타이머 ===== */
+.player-timer {
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  color: #ccc;
+  background: #1a1a2e;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  min-width: 52px;
+  text-align: center;
+  margin-left: auto;
+  transition: color 0.3s, border-color 0.3s;
+}
+
+.player-timer.timer-low {
+  color: #ffd700;
+  border-color: #ffd700;
+}
+
+.player-timer.timer-critical {
+  color: #e53935;
+  border-color: #e53935;
+  animation: blink-timer 0.6s ease-in-out infinite alternate;
+}
+
+.player-timer.timer-out {
+  color: #e53935;
+  border-color: #e53935;
+}
+
+@keyframes blink-timer {
+  from { opacity: 1; }
+  to   { opacity: 0.4; }
+}
+
+/* ===== Step 6: 현재 차례 강조 ===== */
+.player-info.active-player .player-name {
+  color: #4caf50;
+  font-weight: 700;
+}
+
+.player-info.active-player .player-timer {
+  border-color: #4caf50;
+  color: #fff;
+  box-shadow: 0 0 6px rgba(76, 175, 80, 0.4);
+}
+
+.player-info.active-player::before {
+  content: '▶';
+  color: #4caf50;
+  font-size: 0.7rem;
+  margin-right: 4px;
+  animation: pulse-arrow 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse-arrow {
+  from { opacity: 1;   transform: translateX(0); }
+  to   { opacity: 0.4; transform: translateX(2px); }
+}
+
+/* ===== Step 6: 체크 펄스 ===== */
+@keyframes pulse-check {
+  0%, 100% { background-color: var(--highlight-check); }
+  50%       { background-color: rgba(220, 50, 50, 0.25); }
+}
+
+.square.in-check {
+  background-color: var(--highlight-check) !important;
+  animation: pulse-check 0.9s ease-in-out infinite;
+}
+
+/* ===== Step 6: 쌍 형식 기보 (1. e4  e5) ===== */
+#move-list {
+  list-style: none;
+}
+
+#move-list li {
+  display: grid;
+  grid-template-columns: 22px 1fr 1fr;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 3px;
+  font-size: 0.78rem;
+}
+
+#move-list li:nth-child(odd) { background: rgba(255,255,255,0.04); }
+
+.mv-num { color: #555; text-align: right; padding-right: 4px; }
+.mv-w   { color: #e0d5c5; }
+.mv-b   { color: #b0a898; }
+
 /* ===== Responsive ===== */
 @media (max-width: 640px) {
-  .app {
-    grid-template-columns: 1fr;
-    padding: 12px;
+  :root {
+    --board-size: min(360px, 96vw);
   }
+
+  .game {
+    grid-template-columns: 1fr;
+    padding: 8px;
+    gap: 8px;
+    min-height: unset;
+  }
+
+  .game .header { grid-column: 1; }
+
   .side-panel {
     padding-top: 0;
     flex-direction: row;
     flex-wrap: wrap;
+    gap: 8px;
   }
-  .move-history { flex: 1; min-width: 160px; }
-  .controls { flex-direction: row; }
+
+  .move-history { flex: 1; min-width: 200px; }
+
+  #move-list { max-height: 130px; }
+
+  .controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .btn { padding: 8px 10px; font-size: 0.8rem; }
+
+  .player-timer { font-size: 0.82rem; padding: 2px 7px; }
+
+  .file-labels { margin-left: 16px; }
 }

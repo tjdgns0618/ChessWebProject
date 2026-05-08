@@ -155,20 +155,22 @@ socket.on('opponent_move', ({ move }) => {
 // 게임 종료
 socket.on('game_over', ({ result }) => {
   state.gameOver = true;
+  stopTimer();
   let msg = '';
   if (result.reason === 'checkmate') {
-    const winner = result.winner === 'w' ? '백(White)' : '흑(Black)';
-    const isMyWin = result.winner === state.myColor;
-    msg = isMyWin
+    msg = result.winner === state.myColor
       ? '🏆 체크메이트! 내가 이겼습니다! | You win by checkmate!'
       : '💀 체크메이트! 상대방이 이겼습니다. | Opponent wins by checkmate!';
   } else if (result.reason === 'stalemate') {
     msg = '🤝 스테일메이트! 무승부! | Stalemate! Draw!';
   } else if (result.reason === 'resign') {
-    const isMyWin = result.winner === state.myColor;
-    msg = isMyWin
+    msg = result.winner === state.myColor
       ? '🏆 상대방이 기권했습니다! | Opponent resigned. You win!'
       : '🏳️ 기권했습니다. | You resigned.';
+  } else if (result.reason === 'timeout') {
+    msg = result.winner === state.myColor
+      ? '🏆 상대방 시간 초과! 승리! | Opponent timed out. You win!'
+      : '⏰ 시간 초과! 패배. | Time\'s up! You lose.';
   }
   setStatus(msg);
   onGameOver();

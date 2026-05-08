@@ -40,6 +40,7 @@ const state = {
   timers:        { w: 600, b: 600 },  // 초 단위
   botMode:       false,
   botDifficulty: null,
+  lastMove:      null,  // { fromRow, fromCol, toRow, toCol }
 };
 
 // ── 타이머 ────────────────────────────────────────────
@@ -125,6 +126,7 @@ function initGame() {
   state.gameOver    = false;
   state.capturedByW = [];
   state.capturedByB = [];
+  state.lastMove    = null;
   moveListEl.innerHTML = '';
   initTimers();
   updateLabels();
@@ -184,6 +186,13 @@ function createSquare(row, col, inCheckColor) {
   sq.classList.add('square', (row + col) % 2 === 1 ? 'light' : 'dark');
   sq.dataset.row = row;
   sq.dataset.col = col;
+
+  // 마지막 이동 경로 강조 (출발지/도착지)
+  if (state.lastMove) {
+    const lm = state.lastMove;
+    if (lm.fromRow === row && lm.fromCol === col) sq.classList.add('last-move-from');
+    if (lm.toRow   === row && lm.toCol   === col) sq.classList.add('last-move-to');
+  }
 
   if (state.selected && state.selected.row === row && state.selected.col === col)
     sq.classList.add('selected');
@@ -323,6 +332,7 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
   }
 
   addMoveHistory(notation, color);
+  state.lastMove    = { fromRow, fromCol, toRow, toCol };
   state.currentTurn = color === 'w' ? 'b' : 'w';
   checkGameState();
   clearSelection();

@@ -150,6 +150,12 @@ body {
 .square.dark  { background-color: var(--dark-square); }
 
 /* ===== Highlight States ===== */
+/* 마지막 이동 경로 (출발지/도착지) — 다음 수까지 유지 */
+.square.last-move-from,
+.square.last-move-to {
+  background-color: rgba(205, 210, 106, 0.55) !important;
+}
+
 .square.selected {
   background-color: var(--highlight-selected) !important;
   box-shadow: inset 0 0 0 3px rgba(20, 85, 30, 0.8);

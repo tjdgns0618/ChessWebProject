@@ -43,7 +43,7 @@ const state = {
 // ── 타이머 ────────────────────────────────────────────
 let timerInterval = null;  // socket.js 에서도 stopTimer() 호출 가능
 
-const TIMER_SECONDS = 600; // 10분
+const TIMER_SECONDS = 1800; // 30분
 
 function initTimers() {
   state.timers = { w: TIMER_SECONDS, b: TIMER_SECONDS };
@@ -168,7 +168,7 @@ function createSquare(row, col, inCheckColor) {
 
   if (piece) {
     const span = document.createElement('span');
-    span.classList.add('piece');
+    span.classList.add('piece', piece[0] === 'w' ? 'piece-white' : 'piece-black');
     span.textContent = PIECES[piece];
     sq.appendChild(span);
   }

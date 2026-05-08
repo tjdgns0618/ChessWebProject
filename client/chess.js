@@ -145,14 +145,21 @@ function initGame() {
 function maybeTriggerBot() {
   if (!state.botMode || state.gameOver) return;
   if (state.currentTurn === state.myColor) return;
-  setStatus('🤖 컴퓨터가 생각 중... | Computer thinking...');
+  const msg = state.botDifficulty === 'super-hard'
+    ? '🤖 Stockfish 분석 중... | Stockfish analyzing...'
+    : '🤖 컴퓨터가 생각 중... | Computer thinking...';
+  setStatus(msg);
   setTimeout(triggerBotMove, 400);
 }
 
-function triggerBotMove() {
+async function triggerBotMove() {
   if (!state.botMode || state.gameOver) return;
   if (state.currentTurn === state.myColor) return;
-  const move = pickBotMove(state.board, state.currentTurn, state.botDifficulty);
+  const turnAtStart = state.currentTurn;
+  const move = await pickBotMove(state.board, state.currentTurn, state.botDifficulty);
+  // await 동안 상태가 바뀌었을 수 있음 (로비 복귀, 다른 게임 시작 등)
+  if (!state.botMode || state.gameOver) return;
+  if (state.currentTurn !== turnAtStart) return;
   if (!move) return;
   applyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
 }

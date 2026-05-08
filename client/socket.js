@@ -85,12 +85,15 @@ function startBotGame(difficulty) {
 
   document.getElementById('my-name').textContent =
     state.myColor === 'w' ? '나 (White ♔)' : '나 (Black ♚)';
-  const diffLabel = { easy: '쉬움', normal: '보통', hard: '어려움' }[difficulty];
+  const diffLabel = {
+    easy: '쉬움', normal: '보통', hard: '어려움', 'super-hard': '슈퍼어려움 🔥',
+  }[difficulty];
   document.getElementById('opponent-name').textContent = `🤖 컴퓨터 (${diffLabel})`;
 
   btnResign.disabled = false;
   resetRematchBtn();
   showScreen('game');
+  if (typeof notifyBotGameStart === 'function') notifyBotGameStart();
   initGame();
 }
 

@@ -515,6 +515,14 @@ body {
 }
 .btn-bot:hover { opacity: 0.9; }
 
+.btn-super {
+  background: linear-gradient(135deg, #ff4500, #8b0000);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.btn-super:hover { opacity: 0.9; }
+
 .game.bot-mode .player-timer,
 .game.bot-mode .room-info {
   display: none;

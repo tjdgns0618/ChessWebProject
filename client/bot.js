@@ -59,15 +59,16 @@ function evaluateBoard(board) {
   return evaluateMaterial(board) + evaluatePosition(board);
 }
 
-// ── 진입점 ────────────────────────────────────────────
+// ── 진입점 (항상 Promise 반환) ───────────────────────
 function pickBotMove(board, color, difficulty) {
   const moves = enumerateAllLegalMoves(board, color);
-  if (moves.length === 0) return null;
+  if (moves.length === 0) return Promise.resolve(null);
   switch (difficulty) {
-    case 'easy':   return pickRandom(moves);
-    case 'normal': return pickGreedy(board, color, moves);
-    case 'hard':   return pickMinimaxRoot(board, color, moves, 2);
-    default:       return pickRandom(moves);
+    case 'easy':       return Promise.resolve(pickRandom(moves));
+    case 'normal':     return Promise.resolve(pickGreedy(board, color, moves));
+    case 'hard':       return Promise.resolve(pickMinimaxRoot(board, color, moves, 2));
+    case 'super-hard': return pickStockfishMove(board, color);
+    default:           return Promise.resolve(pickRandom(moves));
   }
 }
 
@@ -147,4 +148,122 @@ function minimax(board, depth, alpha, beta, color) {
     if (beta <= alpha) break;
   }
   return best;
+}
+
+// =====================================================
+// Stockfish.js 통합 (슈퍼어려움 난이도)
+// CDN(jsdelivr)에서 importScripts 로 로드 → Worker
+// =====================================================
+
+const STOCKFISH_CDN  = 'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+const STOCKFISH_TIME = 2000; // ms — 한 수당 사고 시간
+
+let _sfWorker  = null;
+let _sfReady   = false;
+let _sfInitPr  = null;
+let _sfPending = null;
+
+function initStockfish() {
+  if (_sfInitPr) return _sfInitPr;
+  _sfInitPr = new Promise((resolve, reject) => {
+    try {
+      const code = `importScripts('${STOCKFISH_CDN}');`;
+      const blob = new Blob([code], { type: 'application/javascript' });
+      _sfWorker  = new Worker(URL.createObjectURL(blob));
+
+      _sfWorker.onmessage = (e) => {
+        const line = typeof e.data === 'string' ? e.data : '';
+        if (line === 'uciok') {
+          _sfWorker.postMessage('isready');
+        } else if (line === 'readyok') {
+          if (!_sfReady) { _sfReady = true; resolve(); }
+        } else if (line.startsWith('bestmove') && _sfPending) {
+          const move = line.split(/\s+/)[1];
+          const cb   = _sfPending;
+          _sfPending = null;
+          cb(move);
+        }
+      };
+      _sfWorker.onerror = (err) => {
+        console.error('[stockfish] worker error', err);
+        if (_sfPending) { _sfPending(null); _sfPending = null; }
+        reject(err);
+      };
+      _sfWorker.postMessage('uci');
+    } catch (err) {
+      reject(err);
+    }
+  });
+  return _sfInitPr;
+}
+
+async function pickStockfishMove(board, color) {
+  try {
+    await initStockfish();
+  } catch (e) {
+    console.warn('[stockfish] 로드 실패, hard 폴백', e);
+    return pickMinimaxRoot(board, color, enumerateAllLegalMoves(board, color), 2);
+  }
+  const fen = boardToFen(board, color);
+  return new Promise((resolve) => {
+    _sfPending = (uci) => {
+      if (!uci || uci === '(none)') { resolve(null); return; }
+      resolve(uciMoveToMove(uci));
+    };
+    _sfWorker.postMessage('position fen ' + fen);
+    _sfWorker.postMessage('go movetime ' + STOCKFISH_TIME);
+  });
+}
+
+// 새 게임 시작 시 Stockfish 내부 상태 초기화
+function notifyBotGameStart() {
+  if (_sfWorker && _sfReady) _sfWorker.postMessage('ucinewgame');
+}
+
+// ── 보드 → FEN ────────────────────────────────────────
+function boardToFen(board, color) {
+  let fen = '';
+  for (let r = 0; r < 8; r++) {
+    let empty = 0;
+    for (let c = 0; c < 8; c++) {
+      const p = board[r][c];
+      if (!p) { empty++; continue; }
+      if (empty > 0) { fen += empty; empty = 0; }
+      const ch = p[1];
+      fen += p[0] === 'w' ? ch : ch.toLowerCase();
+    }
+    if (empty > 0) fen += empty;
+    if (r < 7) fen += '/';
+  }
+  fen += ' ' + color + ' ';
+
+  // 캐슬링 권한 (chess.js 의 state.castling)
+  let cast = '';
+  if (state.castling?.w?.kingSide)  cast += 'K';
+  if (state.castling?.w?.queenSide) cast += 'Q';
+  if (state.castling?.b?.kingSide)  cast += 'k';
+  if (state.castling?.b?.queenSide) cast += 'q';
+  fen += cast || '-';
+
+  // 앙파상 대상
+  fen += ' ';
+  if (state.enPassantTarget) {
+    const ep = state.enPassantTarget;
+    fen += 'abcdefgh'[ep.col] + (8 - ep.row);
+  } else {
+    fen += '-';
+  }
+
+  fen += ' 0 1';  // halfmove / fullmove (미추적 — 무방)
+  return fen;
+}
+
+// ── UCI 이동 문자열 → 우리 move 객체 ─────────────────
+function uciMoveToMove(uci) {
+  const fromCol = uci.charCodeAt(0) - 97;
+  const fromRow = 8 - parseInt(uci[1], 10);
+  const toCol   = uci.charCodeAt(2) - 97;
+  const toRow   = 8 - parseInt(uci[3], 10);
+  // 프로모션(uci[4])은 chess.js 가 자동 퀸 처리하므로 무시
+  return { fromRow, fromCol, toRow, toCol };
 }

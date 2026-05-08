@@ -34,10 +34,12 @@ const state = {
     w: { kingSide: true, queenSide: true },
     b: { kingSide: true, queenSide: true },
   },
-  gameOver:    false,
-  capturedByW: [],
-  capturedByB: [],
-  timers:      { w: 600, b: 600 },  // 초 단위
+  gameOver:      false,
+  capturedByW:   [],
+  capturedByB:   [],
+  timers:        { w: 600, b: 600 },  // 초 단위
+  botMode:       false,
+  botDifficulty: null,
 };
 
 // ── 타이머 ────────────────────────────────────────────
@@ -53,6 +55,7 @@ function initTimers() {
 function startTimer() {
   stopTimer();
   if (state.gameOver) return;
+  if (state.botMode) return;  // 봇 모드는 타이머 미사용
   timerInterval = setInterval(() => {
     if (state.gameOver) { stopTimer(); return; }
     const color = state.currentTurn;
@@ -128,10 +131,30 @@ function initGame() {
   updateCapturedPieces();
   setActivePlayer();
   renderBoard();
+  document.getElementById('game').classList.toggle('bot-mode', state.botMode);
   startTimer();
   setStatus(state.myColor === 'w'
     ? '내 차례입니다. | Your turn.'
-    : '상대방 차례입니다. | Opponent\'s turn.');
+    : (state.botMode
+        ? '🤖 컴퓨터가 생각 중... | Computer thinking...'
+        : '상대방 차례입니다. | Opponent\'s turn.'));
+  maybeTriggerBot();
+}
+
+// ── 봇 차례면 약간의 지연 후 자동 수 두기 ────────────
+function maybeTriggerBot() {
+  if (!state.botMode || state.gameOver) return;
+  if (state.currentTurn === state.myColor) return;
+  setStatus('🤖 컴퓨터가 생각 중... | Computer thinking...');
+  setTimeout(triggerBotMove, 400);
+}
+
+function triggerBotMove() {
+  if (!state.botMode || state.gameOver) return;
+  if (state.currentTurn === state.myColor) return;
+  const move = pickBotMove(state.board, state.currentTurn, state.botDifficulty);
+  if (!move) return;
+  applyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
 }
 
 // ── 보드 렌더링 (흑이면 뒤집기) ──────────────────────
@@ -315,6 +338,7 @@ function checkGameState() {
     setStatus(inCheck
       ? '체크메이트! ' + opp + ' 승리! | Checkmate! ' + opp + ' wins!'
       : '스테일메이트! 무승부! | Stalemate! Draw!');
+    if (state.botMode && typeof onGameOver === 'function') onGameOver();
   } else {
     startTimer();
     if (inCheck) {
@@ -329,6 +353,7 @@ function checkGameState() {
   }
   setActivePlayer();
   renderBoard();
+  maybeTriggerBot();
 }
 
 function getCheckColor() {

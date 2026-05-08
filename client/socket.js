@@ -8,8 +8,11 @@ const socket = io();
 const lobbyEl       = document.getElementById('lobby');
 const waitingEl     = document.getElementById('waiting');
 const gameEl        = document.getElementById('game');
+const botSelectEl   = document.getElementById('bot-select');
 const btnCreate     = document.getElementById('btn-create');
 const btnJoin       = document.getElementById('btn-join');
+const btnVsBot      = document.getElementById('btn-vs-bot');
+const btnBotBack    = document.getElementById('btn-bot-back');
 const inputRoomId   = document.getElementById('input-room-id');
 const lobbyStatus   = document.getElementById('lobby-status');
 const displayRoomId = document.getElementById('display-room-id');
@@ -24,9 +27,11 @@ function showScreen(name) {
   lobbyEl.classList.add('hidden');
   waitingEl.classList.add('hidden');
   gameEl.classList.add('hidden');
-  if (name === 'lobby')   lobbyEl.classList.remove('hidden');
-  if (name === 'waiting') waitingEl.classList.remove('hidden');
-  if (name === 'game')    gameEl.classList.remove('hidden');
+  botSelectEl.classList.add('hidden');
+  if (name === 'lobby')      lobbyEl.classList.remove('hidden');
+  if (name === 'waiting')    waitingEl.classList.remove('hidden');
+  if (name === 'game')       gameEl.classList.remove('hidden');
+  if (name === 'bot-select') botSelectEl.classList.remove('hidden');
 }
 
 function setLobbyStatus(msg, isError) {
@@ -63,17 +68,53 @@ btnCopy.addEventListener('click', () => {
   });
 });
 
+// ── 컴퓨터와 플레이 (봇전) ────────────────────────────
+btnVsBot.addEventListener('click', () => showScreen('bot-select'));
+btnBotBack.addEventListener('click', () => showScreen('lobby'));
+document.querySelectorAll('#bot-select [data-diff]').forEach(btn => {
+  btn.addEventListener('click', () => startBotGame(btn.dataset.diff));
+});
+
+function startBotGame(difficulty) {
+  state.roomId        = null;
+  state.botMode       = true;
+  state.botDifficulty = difficulty;
+  state.myColor       = Math.random() < 0.5 ? 'w' : 'b';
+  state.gameOver      = false;
+  sideRoomId.textContent = '';
+
+  document.getElementById('my-name').textContent =
+    state.myColor === 'w' ? '나 (White ♔)' : '나 (Black ♚)';
+  const diffLabel = { easy: '쉬움', normal: '보통', hard: '어려움' }[difficulty];
+  document.getElementById('opponent-name').textContent = `🤖 컴퓨터 (${diffLabel})`;
+
+  btnResign.disabled = false;
+  resetRematchBtn();
+  showScreen('game');
+  initGame();
+}
+
 // ── 기권 ─────────────────────────────────────────────
 btnResign.addEventListener('click', () => {
-  if (!state.roomId || state.gameOver) return;
+  if (state.gameOver) return;
   if (!confirm('정말 기권하시겠습니까? | Resign?')) return;
+  if (state.botMode) {
+    state.gameOver = true;
+    stopTimer();
+    setStatus('🏳️ 기권했습니다. | You resigned.');
+    onGameOver();
+    return;
+  }
+  if (!state.roomId) return;
   socket.emit('resign', { roomId: state.roomId });
 });
 
 // ── 로비로 돌아가기 ───────────────────────────────────
 btnLobby.addEventListener('click', () => {
-  state.roomId   = null;
-  state.gameOver = false;
+  state.roomId        = null;
+  state.gameOver      = false;
+  state.botMode       = false;
+  state.botDifficulty = null;
   inputRoomId.value = '';
   setLobbyStatus('', false);
   showScreen('lobby');
@@ -82,6 +123,10 @@ btnLobby.addEventListener('click', () => {
 // ── 다시하기 (게임 종료 후) ────────────────────────────
 if (btnRematch) {
   btnRematch.addEventListener('click', () => {
+    if (state.botMode) {
+      startBotGame(state.botDifficulty);
+      return;
+    }
     if (!state.roomId) return;
     socket.emit('request_rematch', { roomId: state.roomId });
     btnRematch.textContent = '✓ 대기 중... | Waiting...';

@@ -16,6 +16,14 @@
       <p class="lobby-desc">실시간 2인 체스 | 2-Player Online Chess</p>
 
       <div class="lobby-card">
+        <button class="btn btn-bot btn-full" id="btn-vs-bot">
+          🤖 컴퓨터와 플레이하기 (Play vs Computer)
+        </button>
+      </div>
+
+      <div class="lobby-divider">또는 (or)</div>
+
+      <div class="lobby-card">
         <button class="btn btn-primary btn-full" id="btn-create">
           방 만들기 (Create Room)
         </button>
@@ -37,6 +45,17 @@
       </div>
 
       <p class="lobby-status" id="lobby-status"></p>
+    </div>
+
+    <!-- ===== 봇 난이도 선택 화면 ===== -->
+    <div class="bot-select hidden" id="bot-select">
+      <h2>🤖 난이도 선택 | Choose Difficulty</h2>
+      <div class="lobby-card">
+        <button class="btn btn-primary btn-full" data-diff="easy">쉬움 (Easy)</button>
+        <button class="btn btn-primary btn-full" data-diff="normal">보통 (Normal)</button>
+        <button class="btn btn-primary btn-full" data-diff="hard">어려움 (Hard)</button>
+        <button class="btn btn-outline btn-full" id="btn-bot-back">← 로비로 (Back)</button>
+      </div>
     </div>
 
     <!-- ===== 대기 화면 (방 생성 후 상대 기다리는 중) ===== -->
@@ -117,6 +136,7 @@
   </div><!-- /app -->
 
   <script src="chess.js"></script>
+  <script src="bot.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="socket.js"></script>
 </body>

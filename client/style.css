@@ -489,6 +489,37 @@ body {
 .mv-w   { color: #e0d5c5; }
 .mv-b   { color: #b0a898; }
 
+/* ===== Bot Mode (vs Computer) ===== */
+.bot-select {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+}
+
+.bot-select h2 {
+  font-size: 1.4rem;
+  color: #ccc;
+  letter-spacing: 1px;
+}
+
+.bot-select .lobby-card { gap: 12px; }
+
+.btn-bot {
+  background: linear-gradient(135deg, #6a5acd, #483d8b);
+  color: #fff;
+}
+.btn-bot:hover { opacity: 0.9; }
+
+.game.bot-mode .player-timer,
+.game.bot-mode .room-info {
+  display: none;
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 640px) {
   :root {

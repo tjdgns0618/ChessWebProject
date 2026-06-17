@@ -13,6 +13,9 @@ const btnCreate     = document.getElementById('btn-create');
 const btnJoin       = document.getElementById('btn-join');
 const btnVsBot      = document.getElementById('btn-vs-bot');
 const btnBotBack    = document.getElementById('btn-bot-back');
+const extSelectEl   = document.getElementById('ext-select');
+const btnVsExt      = document.getElementById('btn-vs-ext');
+const btnExtBack    = document.getElementById('btn-ext-back');
 const inputRoomId   = document.getElementById('input-room-id');
 const lobbyStatus   = document.getElementById('lobby-status');
 const displayRoomId = document.getElementById('display-room-id');
@@ -28,10 +31,12 @@ function showScreen(name) {
   waitingEl.classList.add('hidden');
   gameEl.classList.add('hidden');
   botSelectEl.classList.add('hidden');
+  extSelectEl.classList.add('hidden');
   if (name === 'lobby')      lobbyEl.classList.remove('hidden');
   if (name === 'waiting')    waitingEl.classList.remove('hidden');
   if (name === 'game')       gameEl.classList.remove('hidden');
   if (name === 'bot-select') botSelectEl.classList.remove('hidden');
+  if (name === 'ext-select') extSelectEl.classList.remove('hidden');
 }
 
 function setLobbyStatus(msg, isError) {
@@ -72,13 +77,21 @@ btnCopy.addEventListener('click', () => {
 btnVsBot.addEventListener('click', () => showScreen('bot-select'));
 btnBotBack.addEventListener('click', () => showScreen('lobby'));
 document.querySelectorAll('#bot-select [data-diff]').forEach(btn => {
-  btn.addEventListener('click', () => startBotGame(btn.dataset.diff));
+  btn.addEventListener('click', () => startBotGame(btn.dataset.diff, false));
 });
 
-function startBotGame(difficulty) {
+// ── 확장 모드(10x10)와 플레이 (봇전 전용) ─────────────
+btnVsExt.addEventListener('click', () => showScreen('ext-select'));
+btnExtBack.addEventListener('click', () => showScreen('lobby'));
+document.querySelectorAll('#ext-select [data-diff]').forEach(btn => {
+  btn.addEventListener('click', () => startBotGame(btn.dataset.diff, true));
+});
+
+function startBotGame(difficulty, expanded) {
   state.roomId        = null;
   state.botMode       = true;
   state.botDifficulty = difficulty;
+  state.expandedMode  = !!expanded;
   state.myColor       = Math.random() < 0.5 ? 'w' : 'b';
   state.gameOver      = false;
   sideRoomId.textContent = '';
@@ -88,7 +101,8 @@ function startBotGame(difficulty) {
   const diffLabel = {
     easy: '쉬움', normal: '보통', hard: '어려움', 'super-hard': '슈퍼어려움 🔥',
   }[difficulty];
-  document.getElementById('opponent-name').textContent = `🤖 컴퓨터 (${diffLabel})`;
+  const modeLabel = state.expandedMode ? ' / 확장판 10x10' : '';
+  document.getElementById('opponent-name').textContent = `🤖 컴퓨터 (${diffLabel}${modeLabel})`;
 
   btnResign.disabled = false;
   resetRematchBtn();
@@ -118,6 +132,7 @@ btnLobby.addEventListener('click', () => {
   state.gameOver      = false;
   state.botMode       = false;
   state.botDifficulty = null;
+  state.expandedMode  = false;
   inputRoomId.value = '';
   setLobbyStatus('', false);
   showScreen('lobby');
@@ -127,7 +142,7 @@ btnLobby.addEventListener('click', () => {
 if (btnRematch) {
   btnRematch.addEventListener('click', () => {
     if (state.botMode) {
-      startBotGame(state.botDifficulty);
+      startBotGame(state.botDifficulty, state.expandedMode);
       return;
     }
     if (!state.roomId) return;
@@ -175,8 +190,10 @@ socket.on('join_error', ({ message }) => {
 
 // ── 게임 시작 공통 처리 ───────────────────────────────
 function startGame(color, roomId) {
-  state.myColor = color;
-  state.roomId  = roomId;
+  state.myColor      = color;
+  state.roomId       = roomId;
+  state.botMode      = false;
+  state.expandedMode = false;
   sideRoomId.textContent = roomId;
 
   document.getElementById('my-name').textContent =

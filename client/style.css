@@ -12,7 +12,8 @@
   --highlight-move:     rgba(20, 85, 30, 0.3);
   --highlight-check:    rgba(220, 50, 50, 0.6);
   --board-size: min(480px, 90vw);
-  --square-size: calc(var(--board-size) / 8);
+  --board-cols: 8;
+  --square-size: calc(var(--board-size) / var(--board-cols));
 }
 
 body {
@@ -123,8 +124,8 @@ body {
 /* ===== Chess Board ===== */
 .board {
   display: grid;
-  grid-template-columns: repeat(8, var(--square-size));
-  grid-template-rows:    repeat(8, var(--square-size));
+  grid-template-columns: repeat(var(--board-cols), var(--square-size));
+  grid-template-rows:    repeat(var(--board-cols), var(--square-size));
   width: var(--board-size);
   height: var(--board-size);
   border: 3px solid #555;
@@ -209,6 +210,13 @@ body {
 
 .square:hover .piece {
   transform: scale(1.08);
+}
+
+/* 확장 모드 전용 기물(대주교 A / 사령관 C) — 글자 기반이라 살짝 보정 */
+.piece.piece-letter {
+  font-family: 'Arial Black', Arial, sans-serif;
+  font-weight: 900;
+  font-size: calc(var(--square-size) * 0.5);
 }
 
 /* ===== Side Panel ===== */
@@ -528,6 +536,13 @@ body {
   letter-spacing: 0.5px;
 }
 .btn-super:hover { opacity: 0.9; }
+
+.btn-ext {
+  background: linear-gradient(135deg, #d4af37, #8b6914);
+  color: #fff;
+  font-weight: 700;
+}
+.btn-ext:hover { opacity: 0.9; }
 
 .game.bot-mode .player-timer,
 .game.bot-mode .room-info {

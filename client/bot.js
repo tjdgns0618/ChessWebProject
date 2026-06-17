@@ -3,13 +3,13 @@
 // chess.js 의 getLegalMoves / simulateMove / isInCheck 재사용
 // =====================================================
 
-const PIECE_VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 1000 };
+const PIECE_VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 1000, A: 7, C: 9 };
 
 // ── 색상의 모든 합법 수 열거 ──────────────────────────
 function enumerateAllLegalMoves(board, color) {
   const moves = [];
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
       const p = board[r][c];
       if (!p || p[0] !== color) continue;
       const ls = getLegalMoves(r, c, board, color);
@@ -24,8 +24,8 @@ function enumerateAllLegalMoves(board, color) {
 // ── 평가 함수 (양수 = 백 유리, 음수 = 흑 유리) ────────
 function evaluateMaterial(board) {
   let sum = 0;
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
       const p = board[r][c];
       if (!p) continue;
       const v = PIECE_VALUE[p[1]];
@@ -36,18 +36,19 @@ function evaluateMaterial(board) {
 }
 
 function evaluatePosition(board) {
-  // 단순: 중앙 진출 N/B + 전진 폰
+  // 단순: 중앙 진출 N/B/A/C + 전진 폰
   let bonus = 0;
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
+  const center = (BOARD_SIZE - 1) / 2;
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
       const p = board[r][c];
       if (!p) continue;
       const sign = p[0] === 'w' ? 1 : -1;
-      if (p[1] === 'N' || p[1] === 'B') {
-        const dist = Math.abs(3.5 - r) + Math.abs(3.5 - c);
+      if (p[1] === 'N' || p[1] === 'B' || p[1] === 'A' || p[1] === 'C') {
+        const dist = Math.abs(center - r) + Math.abs(center - c);
         bonus += sign * (3 - dist) * 0.05;
       } else if (p[1] === 'P') {
-        const advance = p[0] === 'w' ? (6 - r) : (r - 1);
+        const advance = p[0] === 'w' ? (BOARD_SIZE - 2 - r) : (r - 1);
         bonus += sign * advance * 0.05;
       }
     }

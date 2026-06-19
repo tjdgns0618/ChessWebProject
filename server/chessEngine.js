@@ -2,18 +2,19 @@
 // chessEngine.js — Step 4: 서버 측 체스 규칙 검증
 // =====================================================
 
-function inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function inBounds(r, c, size) { return r >= 0 && r < size && c >= 0 && c < size; }
 
 function pawnMoves(row, col, board, color, ep) {
-  const moves = [], dir = color === 'w' ? -1 : 1, startRow = color === 'w' ? 6 : 1;
-  if (inBounds(row + dir, col) && !board[row + dir][col]) {
+  const size = board.length;
+  const moves = [], dir = color === 'w' ? -1 : 1, startRow = color === 'w' ? size - 2 : 1;
+  if (inBounds(row + dir, col, size) && !board[row + dir][col]) {
     moves.push({ row: row + dir, col });
     if (row === startRow && !board[row + 2 * dir][col])
       moves.push({ row: row + 2 * dir, col });
   }
   for (const dc of [-1, 1]) {
     const tr = row + dir, tc = col + dc;
-    if (!inBounds(tr, tc)) continue;
+    if (!inBounds(tr, tc, size)) continue;
     const t = board[tr][tc];
     if (t && t[0] !== color) moves.push({ row: tr, col: tc });
     if (ep && ep.row === tr && ep.col === tc) moves.push({ row: tr, col: tc });
@@ -22,10 +23,11 @@ function pawnMoves(row, col, board, color, ep) {
 }
 
 function slidingMoves(row, col, board, color, dirs) {
+  const size = board.length;
   const moves = [];
   for (const [dr, dc] of dirs) {
     let r = row + dr, c = col + dc;
-    while (inBounds(r, c)) {
+    while (inBounds(r, c, size)) {
       const t = board[r][c];
       if (t) { if (t[0] !== color) moves.push({ row: r, col: c }); break; }
       moves.push({ row: r, col: c });
@@ -36,27 +38,46 @@ function slidingMoves(row, col, board, color, dirs) {
 }
 
 function knightMoves(row, col, board, color) {
+  const size = board.length;
   return [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
     .map(([dr, dc]) => ({ row: row + dr, col: col + dc }))
-    .filter(({ row: r, col: c }) => inBounds(r, c) && (!board[r][c] || board[r][c][0] !== color));
+    .filter(({ row: r, col: c }) => inBounds(r, c, size) && (!board[r][c] || board[r][c][0] !== color));
+}
+
+// 대주교(Archbishop): 비숍 + 나이트
+function archbishopMoves(row, col, board, color) {
+  return [
+    ...slidingMoves(row, col, board, color, [[1,1],[1,-1],[-1,1],[-1,-1]]),
+    ...knightMoves(row, col, board, color),
+  ];
+}
+
+// 사령관(Chancellor): 룩 + 나이트
+function chancellorMoves(row, col, board, color) {
+  return [
+    ...slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1]]),
+    ...knightMoves(row, col, board, color),
+  ];
 }
 
 // 킹 인접 1칸 (공격 판정용 — 캐슬링 없음, 재귀 방지)
 function kingAdjacent(row, col, board, color) {
+  const size = board.length;
   const moves = [];
   for (let dr = -1; dr <= 1; dr++)
     for (let dc = -1; dc <= 1; dc++) {
       if (dr === 0 && dc === 0) continue;
       const r = row + dr, c = col + dc;
-      if (inBounds(r, c) && (!board[r][c] || board[r][c][0] !== color))
+      if (inBounds(r, c, size) && (!board[r][c] || board[r][c][0] !== color))
         moves.push({ row: r, col: c });
     }
   return moves;
 }
 
-// 킹 이동 (캐슬링 포함 — 이동 목록용)
+// 킹 이동 (캐슬링 포함 — 이동 목록용, 확장 모드(10x10)는 캐슬링 미지원)
 function kingMoves(row, col, board, color, castling) {
   const moves = kingAdjacent(row, col, board, color);
+  if (board.length !== 8) return moves;
   const cr = color === 'w' ? 7 : 0;
   if (row === cr && col === 4 && !isSquareAttacked(cr, 4, color, board, null)) {
     if (castling[color].kingSide && !board[cr][5] && !board[cr][6] &&
@@ -82,6 +103,8 @@ function getAttackMoves(row, col, board, color, ep) {
     case 'Q': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]);
     case 'N': return knightMoves(row, col, board, color);
     case 'K': return kingAdjacent(row, col, board, color);
+    case 'A': return archbishopMoves(row, col, board, color);
+    case 'C': return chancellorMoves(row, col, board, color);
     default:  return [];
   }
 }
@@ -97,14 +120,17 @@ function getRawMoves(row, col, board, color, ep, castling) {
     case 'Q': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]);
     case 'N': return knightMoves(row, col, board, color);
     case 'K': return kingMoves(row, col, board, color, castling);
+    case 'A': return archbishopMoves(row, col, board, color);
+    case 'C': return chancellorMoves(row, col, board, color);
     default:  return [];
   }
 }
 
 function isSquareAttacked(row, col, color, board, ep) {
   const opp = color === 'w' ? 'b' : 'w';
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++) {
+  const size = board.length;
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++) {
       const p = board[r][c];
       if (!p || p[0] !== opp) continue;
       if (getAttackMoves(r, c, board, opp, ep).find(m => m.row === row && m.col === col))
@@ -114,8 +140,9 @@ function isSquareAttacked(row, col, color, board, ep) {
 }
 
 function findKing(color, board) {
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++)
+  const size = board.length;
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++)
       if (board[r][c] === color + 'K') return { row: r, col: c };
   return null;
 }
@@ -144,8 +171,9 @@ function isInCheck(color, board, ep) {
 }
 
 function hasAnyLegalMove(color, board, ep, castling) {
-  for (let r = 0; r < 8; r++)
-    for (let c = 0; c < 8; c++) {
+  const size = board.length;
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++) {
       const p = board[r][c];
       if (!p || p[0] !== color) continue;
       for (const { row: tr, col: tc } of getRawMoves(r, c, board, color, ep, castling))

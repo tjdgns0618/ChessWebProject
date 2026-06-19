@@ -37,11 +37,12 @@ io.on('connection', (socket) => {
   console.log(`[connect]    ${socket.id}`);
 
   // ── 방 만들기 ──────────────────────────────────────
-  socket.on('create_room', () => {
-    const roomId = gm.createRoom(socket.id);
+  socket.on('create_room', (payload) => {
+    const expandedMode = !!(payload && payload.expandedMode);
+    const roomId = gm.createRoom(socket.id, expandedMode);
     socket.join(roomId);
-    socket.emit('room_created', { roomId });
-    console.log(`[room]       created ${roomId} by ${socket.id}`);
+    socket.emit('room_created', { roomId, expandedMode });
+    console.log(`[room]       created ${roomId} by ${socket.id}${expandedMode ? ' (확장판)' : ''}`);
   });
 
   // ── 방 참가 ────────────────────────────────────────
@@ -57,8 +58,8 @@ io.on('connection', (socket) => {
     const room = gm.getRoom(roomId);
 
     // 두 플레이어에게 색상 배정 및 게임 시작 알림
-    io.to(room.players.w).emit('game_start', { color: 'w', roomId });
-    io.to(room.players.b).emit('game_start', { color: 'b', roomId });
+    io.to(room.players.w).emit('game_start', { color: 'w', roomId, expandedMode: room.expandedMode });
+    io.to(room.players.b).emit('game_start', { color: 'b', roomId, expandedMode: room.expandedMode });
 
     console.log(`[game]       start ${roomId} | W:${room.players.w} B:${room.players.b}`);
   });
@@ -91,8 +92,8 @@ io.on('connection', (socket) => {
     if (result.bothReady) {
       const room = gm.getRoom(roomId);
       // 색상 유지하여 게임 재시작
-      io.to(room.players.w).emit('rematch_start', { color: 'w', roomId });
-      io.to(room.players.b).emit('rematch_start', { color: 'b', roomId });
+      io.to(room.players.w).emit('rematch_start', { color: 'w', roomId, expandedMode: room.expandedMode });
+      io.to(room.players.b).emit('rematch_start', { color: 'b', roomId, expandedMode: room.expandedMode });
       console.log(`[rematch]    ${roomId}`);
     } else {
       // 한 명만 요청 → 상대방에게 알림

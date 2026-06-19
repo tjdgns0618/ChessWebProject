@@ -15,6 +15,20 @@ const INITIAL_BOARD = [
   ['wR','wN','wB','wQ','wK','wB','wN','wR'],
 ];
 
+// 확장판 (10x10) — 대주교(A)·사령관(C) 추가
+const INITIAL_BOARD_EXT = [
+  ['bR','bN','bB','bA','bQ','bK','bB','bC','bN','bR'],
+  ['bP','bP','bP','bP','bP','bP','bP','bP','bP','bP'],
+  [null,null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null,null],
+  [null,null,null,null,null,null,null,null,null,null],
+  ['wP','wP','wP','wP','wP','wP','wP','wP','wP','wP'],
+  ['wR','wN','wB','wA','wQ','wK','wB','wC','wN','wR'],
+];
+
 function generateRoomId() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
 }
@@ -25,18 +39,20 @@ class GameManager {
   }
 
   // ── 방 만들기 ──────────────────────────────────────
-  createRoom(socketId) {
+  createRoom(socketId, expandedMode) {
     let roomId;
     do { roomId = generateRoomId(); } while (this.rooms.has(roomId));
 
     const creatorColor = Math.random() < 0.5 ? 'w' : 'b';
+    const expanded = !!expandedMode;
 
     this.rooms.set(roomId, {
       players: {
         w: creatorColor === 'w' ? socketId : null,
         b: creatorColor === 'b' ? socketId : null,
       },
-      board:           INITIAL_BOARD.map(r => [...r]),
+      expandedMode:    expanded,
+      board:           (expanded ? INITIAL_BOARD_EXT : INITIAL_BOARD).map(r => [...r]),
       currentTurn:     'w',
       enPassantTarget: null,
       castling: {
@@ -92,8 +108,8 @@ class GameManager {
       board[capRow][toCol] = null;
     }
 
-    // 캐슬링 — 룩 이동
-    if (type === 'K' && Math.abs(toCol - fromCol) === 2) {
+    // 캐슬링 — 룩 이동 (표준판 8x8 전용)
+    if (type === 'K' && board.length === 8 && Math.abs(toCol - fromCol) === 2) {
       const rookFrom = toCol > fromCol ? 7 : 0;
       const rookTo   = toCol > fromCol ? toCol - 1 : toCol + 1;
       board[fromRow][rookTo]   = color + 'R';
@@ -105,7 +121,7 @@ class GameManager {
     board[fromRow][fromCol] = null;
 
     // 폰 프로모션 (자동 퀸)
-    if (type === 'P' && (toRow === 0 || toRow === 7)) {
+    if (type === 'P' && (toRow === 0 || toRow === board.length - 1)) {
       board[toRow][toCol] = color + 'Q';
     }
 
@@ -155,7 +171,7 @@ class GameManager {
 
     if (room.rematchRequests.size >= 2) {
       // 양쪽 모두 동의 → 게임 상태 리셋
-      room.board           = INITIAL_BOARD.map(r => [...r]);
+      room.board           = (room.expandedMode ? INITIAL_BOARD_EXT : INITIAL_BOARD).map(r => [...r]);
       room.currentTurn     = 'w';
       room.enPassantTarget = null;
       room.castling        = {

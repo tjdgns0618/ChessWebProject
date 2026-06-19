@@ -16,6 +16,7 @@ const btnBotBack    = document.getElementById('btn-bot-back');
 const extSelectEl   = document.getElementById('ext-select');
 const btnVsExt      = document.getElementById('btn-vs-ext');
 const btnExtBack    = document.getElementById('btn-ext-back');
+const chkExtRoom    = document.getElementById('chk-ext-room');
 const inputRoomId   = document.getElementById('input-room-id');
 const lobbyStatus   = document.getElementById('lobby-status');
 const displayRoomId = document.getElementById('display-room-id');
@@ -47,7 +48,7 @@ function setLobbyStatus(msg, isError) {
 // ── 방 만들기 ─────────────────────────────────────────
 btnCreate.addEventListener('click', () => {
   setLobbyStatus('방을 만드는 중... | Creating room...', false);
-  socket.emit('create_room');
+  socket.emit('create_room', { expandedMode: !!chkExtRoom?.checked });
 });
 
 // ── 방 참가 ───────────────────────────────────────────
@@ -176,8 +177,9 @@ function resetRematchBtn() {
 // =====================================================
 
 // 방 생성 완료 → 대기 화면
-socket.on('room_created', ({ roomId }) => {
+socket.on('room_created', ({ roomId, expandedMode }) => {
   state.roomId = roomId;
+  state.expandedMode = !!expandedMode;
   displayRoomId.textContent = roomId;
   sideRoomId.textContent    = roomId;
   showScreen('waiting');
@@ -189,15 +191,16 @@ socket.on('join_error', ({ message }) => {
 });
 
 // ── 게임 시작 공통 처리 ───────────────────────────────
-function startGame(color, roomId) {
+function startGame(color, roomId, expandedMode) {
   state.myColor      = color;
   state.roomId       = roomId;
   state.botMode      = false;
-  state.expandedMode = false;
+  state.expandedMode = !!expandedMode;
   sideRoomId.textContent = roomId;
 
+  const modeLabel = state.expandedMode ? ' / 확장판 10x10' : '';
   document.getElementById('my-name').textContent =
-    color === 'w' ? '나 (White ♔)' : '나 (Black ♚)';
+    (color === 'w' ? '나 (White ♔)' : '나 (Black ♚)') + modeLabel;
   document.getElementById('opponent-name').textContent =
     color === 'w' ? '상대방 (Black ♚)' : '상대방 (White ♔)';
 
@@ -208,8 +211,8 @@ function startGame(color, roomId) {
 }
 
 // 게임 시작 → 색상 배정 + 게임 화면 전환
-socket.on('game_start', ({ color, roomId }) => {
-  startGame(color, roomId);
+socket.on('game_start', ({ color, roomId, expandedMode }) => {
+  startGame(color, roomId, expandedMode);
 });
 
 // 상대방 이동 수신 → 원본 함수로 직접 적용 (서버 재전송 없음)
@@ -257,8 +260,8 @@ socket.on('rematch_requested', () => {
 });
 
 // 양쪽 모두 동의 → 게임 재시작 (같은 방, 색상 유지)
-socket.on('rematch_start', ({ color, roomId }) => {
-  startGame(color, roomId);
+socket.on('rematch_start', ({ color, roomId, expandedMode }) => {
+  startGame(color, roomId, expandedMode);
 });
 
 // 상대방 연결 해제

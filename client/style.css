@@ -124,8 +124,8 @@ body {
 /* ===== Chess Board ===== */
 .board {
   display: grid;
-  grid-template-columns: repeat(var(--board-cols), var(--square-size));
-  grid-template-rows:    repeat(var(--board-cols), var(--square-size));
+  grid-template-columns: repeat(var(--board-cols), 1fr);
+  grid-template-rows:    repeat(var(--board-cols), 1fr);
   width: var(--board-size);
   height: var(--board-size);
   border: 3px solid #555;
@@ -136,8 +136,6 @@ body {
 
 /* ===== Individual Square ===== */
 .square {
-  width: var(--square-size);
-  height: var(--square-size);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -297,6 +295,17 @@ body {
   width: 100%;
   max-width: 320px;
 }
+
+.ext-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ccc;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.ext-toggle input { cursor: pointer; }
 
 .lobby-divider {
   color: #666;

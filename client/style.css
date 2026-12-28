@@ -28,11 +28,6 @@ body {
 
 /* ===== App Layout ===== */
 .app {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  grid-template-columns: 1fr 220px;
-  gap: 16px;
-  padding: 24px;
   max-width: 800px;
   width: 100%;
 }
@@ -123,6 +118,7 @@ body {
 
 /* ===== Chess Board ===== */
 .board {
+  --square-size: calc(var(--board-size) / var(--board-cols));
   display: grid;
   grid-template-columns: repeat(var(--board-cols), 1fr);
   grid-template-rows:    repeat(var(--board-cols), 1fr);
@@ -286,7 +282,7 @@ body {
 
 .lobby h1 { font-size: 2.4rem; letter-spacing: 2px; }
 
-.lobby-desc { color: #aaa; font-size: 0.95rem; margin-bottom: 8px; }
+.lobby-desc { max-width: 360px; text-align: center; line-height: 1.5; color: #aaa; font-size: 0.95rem; margin-bottom: 8px; }
 
 .lobby-card {
   display: flex;
@@ -559,9 +555,9 @@ body {
 }
 
 /* ===== Responsive ===== */
-@media (max-width: 640px) {
+@media (max-width: 799px) {
   :root {
-    --board-size: min(360px, 96vw);
+    --board-size: min(480px, 100vw - 44px);
   }
 
   .game {
@@ -571,6 +567,7 @@ body {
     min-height: unset;
   }
 
+  .room-code-box { flex-wrap: wrap; justify-content: center; padding: 12px; }
   .game .header { grid-column: 1; }
 
   .side-panel {

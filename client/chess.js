@@ -12,32 +12,7 @@ const PIECES = {
   wA: 'A', wC: 'C', bA: 'A', bC: 'C',
 };
 
-const INITIAL_BOARD = [
-  ['bR','bN','bB','bQ','bK','bB','bN','bR'],
-  ['bP','bP','bP','bP','bP','bP','bP','bP'],
-  [null,null,null,null,null,null,null,null],
-  [null,null,null,null,null,null,null,null],
-  [null,null,null,null,null,null,null,null],
-  [null,null,null,null,null,null,null,null],
-  ['wP','wP','wP','wP','wP','wP','wP','wP'],
-  ['wR','wN','wB','wQ','wK','wB','wN','wR'],
-];
-
-// 확장 모드(10x10): R N B A Q K B C N R — 대주교/사령관 추가
-const BACK_RANK_EXT = ['R','N','B','A','Q','K','B','C','N','R'];
-const INITIAL_BOARD_EXT = [
-  BACK_RANK_EXT.map(t => 'b' + t),
-  Array(10).fill('bP'),
-  ...Array.from({ length: 6 }, () => Array(10).fill(null)),
-  Array(10).fill('wP'),
-  BACK_RANK_EXT.map(t => 'w' + t),
-];
-
-function getInitialBoard() {
-  return state.expandedMode ? INITIAL_BOARD_EXT : INITIAL_BOARD;
-}
-
-// ── 게임 상태 ─────────────────────────────────────────
+const TIMER_SECONDS = 1800; // 30분
 const state = {
   board:           null,
   selected:        null,
@@ -53,7 +28,7 @@ const state = {
   gameOver:      false,
   capturedByW:   [],
   capturedByB:   [],
-  timers:        { w: 600, b: 600 },  // 초 단위
+  timers:        { w: TIMER_SECONDS, b: TIMER_SECONDS },
   botMode:       false,
   botDifficulty: null,
   lastMove:      null,  // { fromRow, fromCol, toRow, toCol }
@@ -66,8 +41,6 @@ let BOARD_SIZE = 8;
 // ── 타이머 ────────────────────────────────────────────
 let timerInterval = null;  // socket.js 에서도 stopTimer() 호출 가능
 
-const TIMER_SECONDS = 1800; // 30분
-
 function initTimers() {
   state.timers = { w: TIMER_SECONDS, b: TIMER_SECONDS };
   renderAllTimers();
@@ -77,20 +50,15 @@ function startTimer() {
   stopTimer();
   if (state.gameOver) return;
   if (state.botMode) return;  // 봇 모드는 타이머 미사용
+  let lastTick = performance.now();
   timerInterval = setInterval(() => {
     if (state.gameOver) { stopTimer(); return; }
     const color = state.currentTurn;
-    state.timers[color] = Math.max(0, state.timers[color] - 1);
+    const elapsed = Math.floor((performance.now() - lastTick) / 1000);
+    lastTick += elapsed * 1000;
+    state.timers[color] = Math.max(0, state.timers[color] - elapsed);
     renderTimer(color);
-    if (state.timers[color] === 0) {
-      stopTimer();
-      state.gameOver = true;
-      setStatus('⏰ 시간 초과! | Time\'s up!');
-      // 내 시간이 다 됐으면 서버에 알림
-      if (typeof socket !== 'undefined' && state.roomId && color === state.myColor) {
-        socket.emit('timeout', { roomId: state.roomId });
-      }
-    }
+    if (state.timers[color] === 0) stopTimer(); // The server decides timeouts.
   }, 1000);
 }
 
@@ -135,7 +103,7 @@ const btnNewGame = document.getElementById('btn-new-game');
 function initGame() {
   BOARD_SIZE = state.expandedMode ? 10 : 8;
   boardEl.style.setProperty('--board-cols', BOARD_SIZE);
-  state.board           = getInitialBoard().map(r => [...r]);
+  state.board           = Rules.createBoard(state.expandedMode);
   state.selected        = null;
   state.possibleMoves   = [];
   state.currentTurn     = 'w';
@@ -173,17 +141,18 @@ function maybeTriggerBot() {
     ? '🤖 Stockfish 분석 중... | Stockfish analyzing...'
     : '🤖 컴퓨터가 생각 중... | Computer thinking...';
   setStatus(msg);
-  setTimeout(triggerBotMove, 400);
+  const position = state.board;
+  setTimeout(() => { if (state.board === position) triggerBotMove(); }, 400);
 }
 
 async function triggerBotMove() {
   if (!state.botMode || state.gameOver) return;
   if (state.currentTurn === state.myColor) return;
-  const turnAtStart = state.currentTurn;
+  const position = state.board;
   const move = await pickBotMove(state.board, state.currentTurn, state.botDifficulty);
   // await 동안 상태가 바뀌었을 수 있음 (로비 복귀, 다른 게임 시작 등)
   if (!state.botMode || state.gameOver) return;
-  if (state.currentTurn !== turnAtStart) return;
+  if (state.board !== position || state.currentTurn === state.myColor) return;
   if (!move) return;
   applyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
 }
@@ -205,7 +174,7 @@ function renderBoard() {
 
 function createSquare(row, col, inCheckColor) {
   const sq = document.createElement('div');
-  sq.classList.add('square', (row + col) % 2 === 1 ? 'light' : 'dark');
+  sq.classList.add('square', (row + col) % 2 === 0 ? 'light' : 'dark');
   sq.dataset.row = row;
   sq.dataset.col = col;
 
@@ -220,8 +189,11 @@ function createSquare(row, col, inCheckColor) {
     sq.classList.add('selected');
 
   const isTarget = state.possibleMoves.find(m => m.row === row && m.col === col);
-  if (isTarget)
-    sq.classList.add(state.board[row][col] ? 'possible-capture' : 'possible-move');
+  if (isTarget) {
+    const from = state.selected;
+    const pawnCapture = state.board[from.row][from.col][1] === 'P' && from.col !== col;
+    sq.classList.add(state.board[row][col] || pawnCapture ? 'possible-capture' : 'possible-move');
+  }
 
   const piece = state.board[row][col];
   if (inCheckColor && piece === inCheckColor + 'K')
@@ -231,6 +203,8 @@ function createSquare(row, col, inCheckColor) {
     const span = document.createElement('span');
     span.classList.add('piece', piece[0] === 'w' ? 'piece-white' : 'piece-black');
     if (piece[1] === 'A' || piece[1] === 'C') span.classList.add('piece-letter');
+    if (piece[1] === 'A') span.title = '대주교 (A) · 비숍 + 나이트';
+    if (piece[1] === 'C') span.title = '사령관 (C) · 룩 + 나이트';
     span.textContent = PIECES[piece];
     sq.appendChild(span);
   }
@@ -299,64 +273,22 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
   const piece  = board[fromRow][fromCol];
   const color  = piece[0];
   const type   = piece[1];
-  let captured = board[toRow][toCol];
-  let notation = '';
-
-  // 앙파상
-  if (type === 'P' && state.enPassantTarget &&
-      toRow === state.enPassantTarget.row && toCol === state.enPassantTarget.col) {
-    const capRow = color === 'w' ? toRow + 1 : toRow - 1;
-    captured = board[capRow][toCol];
-    board[capRow][toCol] = null;
-  }
-
-  // 포획 기물 기록
-  if (captured) {
-    if (color === 'w') state.capturedByW.push(captured);
-    else               state.capturedByB.push(captured);
+  const next = Rules.nextPosition(board, { fromRow, fromCol, toRow, toCol },
+    state.enPassantTarget, state.castling);
+  state.board = next.board;
+  state.castling = next.castling;
+  state.enPassantTarget = next.enPassantTarget;
+  if (next.captured) {
+    (color === 'w' ? state.capturedByW : state.capturedByB).push(next.captured);
     updateCapturedPieces();
   }
 
-  // 캐슬링
-  if (type === 'K' && Math.abs(toCol - fromCol) === 2) {
-    const rookFrom = toCol > fromCol ? 7 : 0;
-    const rookTo   = toCol > fromCol ? toCol - 1 : toCol + 1;
-    board[fromRow][rookTo]   = color + 'R';
-    board[fromRow][rookFrom] = null;
-    notation = toCol > fromCol ? 'O-O' : 'O-O-O';
-  }
-
-  board[toRow][toCol]     = piece;
-  board[fromRow][fromCol] = null;
-
-  // 앙파상 대상 갱신
-  state.enPassantTarget = null;
-  if (type === 'P' && Math.abs(toRow - fromRow) === 2)
-    state.enPassantTarget = { row: (fromRow + toRow) / 2, col: toCol };
-
-  // 캐슬링 권한 갱신
-  if (type === 'K') {
-    state.castling[color].kingSide  = false;
-    state.castling[color].queenSide = false;
-  }
-  if (type === 'R') {
-    if (fromCol === 7) state.castling[color].kingSide  = false;
-    if (fromCol === 0) state.castling[color].queenSide = false;
-  }
-
-  // 폰 프로모션 (자동 퀸)
-  if (type === 'P' && (toRow === 0 || toRow === BOARD_SIZE - 1)) {
-    board[toRow][toCol] = color + 'Q';
-    notation = notation || '=Q';
-  }
-
-  if (!notation) {
-    const files = 'abcdefghijklmnopqrstuvwxyz'.slice(0, BOARD_SIZE);
-    notation = PIECES[piece]
-      + files[fromCol] + (BOARD_SIZE - fromRow)
-      + (captured ? 'x' : '-')
-      + files[toCol]  + (BOARD_SIZE - toRow);
-  }
+  const files = 'abcdefghij';
+  const notation = type === 'K' && Math.abs(toCol - fromCol) === 2
+    ? (toCol > fromCol ? 'O-O' : 'O-O-O')
+    : PIECES[piece] + files[fromCol] + (BOARD_SIZE - fromRow)
+      + (next.captured ? 'x' : '-') + files[toCol] + (BOARD_SIZE - toRow)
+      + (type === 'P' && next.board[toRow][toCol][1] === 'Q' ? '=Q' : '');
 
   addMoveHistory(notation, color);
   state.lastMove    = { fromRow, fromCol, toRow, toCol };
@@ -371,8 +303,8 @@ function applyMove(fromRow, fromCol, toRow, toCol) {
 
 function checkGameState() {
   const color    = state.currentTurn;
-  const inCheck  = isInCheck(color, state.board);
-  const hasMoves = hasAnyLegalMove(color, state.board);
+  const inCheck  = Rules.isInCheck(color, state.board);
+  const hasMoves = Rules.hasAnyLegalMove(color, state.board, state.enPassantTarget, state.castling);
   const isMine   = color === state.myColor;
   const opp      = color === 'w' ? '흑(Black)' : '백(White)';
 
@@ -396,13 +328,12 @@ function checkGameState() {
     }
   }
   setActivePlayer();
-  renderBoard();
   maybeTriggerBot();
 }
 
 function getCheckColor() {
-  if (state.board && isInCheck('w', state.board)) return 'w';
-  if (state.board && isInCheck('b', state.board)) return 'b';
+  if (state.board && Rules.isInCheck('w', state.board)) return 'w';
+  if (state.board && Rules.isInCheck('b', state.board)) return 'b';
   return null;
 }
 
@@ -411,188 +342,8 @@ function getCheckColor() {
 // =====================================================
 
 function getLegalMoves(row, col, board, color) {
-  return getRawMoves(row, col, board, color).filter(({ row: tr, col: tc }) =>
-    !isInCheck(color, simulateMove(board, row, col, tr, tc))
-  );
+  return Rules.getLegalMoves(row, col, board, color, state.enPassantTarget, state.castling);
 }
-
-function getRawMoves(row, col, board, color) {
-  const piece = board[row][col];
-  if (!piece || piece[0] !== color) return [];
-  switch (piece[1]) {
-    case 'P': return pawnMoves(row, col, board, color);
-    case 'R': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1]]);
-    case 'B': return slidingMoves(row, col, board, color, [[1,1],[1,-1],[-1,1],[-1,-1]]);
-    case 'Q': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]);
-    case 'N': return knightMoves(row, col, board, color);
-    case 'K': return kingMoves(row, col, board, color);
-    case 'A': return archbishopMoves(row, col, board, color);
-    case 'C': return chancellorMoves(row, col, board, color);
-    default:  return [];
-  }
-}
-
-// 대주교(Archbishop): 비숍 + 나이트
-function archbishopMoves(row, col, board, color) {
-  return [
-    ...slidingMoves(row, col, board, color, [[1,1],[1,-1],[-1,1],[-1,-1]]),
-    ...knightMoves(row, col, board, color),
-  ];
-}
-
-// 사령관(Chancellor): 룩 + 나이트
-function chancellorMoves(row, col, board, color) {
-  return [
-    ...slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1]]),
-    ...knightMoves(row, col, board, color),
-  ];
-}
-
-function pawnMoves(row, col, board, color) {
-  const moves = [], dir = color === 'w' ? -1 : 1, startRow = color === 'w' ? BOARD_SIZE - 2 : 1;
-  if (inBounds(row + dir, col) && !board[row + dir][col]) {
-    moves.push({ row: row + dir, col });
-    if (row === startRow && !board[row + 2 * dir][col])
-      moves.push({ row: row + 2 * dir, col });
-  }
-  for (const dc of [-1, 1]) {
-    const tr = row + dir, tc = col + dc;
-    if (!inBounds(tr, tc)) continue;
-    const t = board[tr][tc];
-    if (t && t[0] !== color) moves.push({ row: tr, col: tc });
-    if (state.enPassantTarget?.row === tr && state.enPassantTarget?.col === tc)
-      moves.push({ row: tr, col: tc });
-  }
-  return moves;
-}
-
-function slidingMoves(row, col, board, color, dirs) {
-  const moves = [];
-  for (const [dr, dc] of dirs) {
-    let r = row + dr, c = col + dc;
-    while (inBounds(r, c)) {
-      const t = board[r][c];
-      if (t) { if (t[0] !== color) moves.push({ row: r, col: c }); break; }
-      moves.push({ row: r, col: c });
-      r += dr; c += dc;
-    }
-  }
-  return moves;
-}
-
-function knightMoves(row, col, board, color) {
-  return [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
-    .map(([dr, dc]) => ({ row: row + dr, col: col + dc }))
-    .filter(({ row: r, col: c }) => inBounds(r, c) && (!board[r][c] || board[r][c][0] !== color));
-}
-
-function kingMoves(row, col, board, color) {
-  const moves = [];
-  for (let dr = -1; dr <= 1; dr++)
-    for (let dc = -1; dc <= 1; dc++) {
-      if (dr === 0 && dc === 0) continue;
-      const r = row + dr, c = col + dc;
-      if (inBounds(r, c) && (!board[r][c] || board[r][c][0] !== color))
-        moves.push({ row: r, col: c });
-    }
-  // 캐슬링은 표준 8x8 모드에서만 지원 (확장 모드는 킹 위치가 달라 비활성화)
-  if (BOARD_SIZE === 8) {
-    const cr = color === 'w' ? 7 : 0;
-    if (row === cr && col === 4 && !isSquareAttacked(cr, 4, color, board)) {
-      if (state.castling[color].kingSide && !board[cr][5] && !board[cr][6] &&
-          !isSquareAttacked(cr, 5, color, board) && !isSquareAttacked(cr, 6, color, board))
-        moves.push({ row: cr, col: 6 });
-      if (state.castling[color].queenSide && !board[cr][3] && !board[cr][2] && !board[cr][1] &&
-          !isSquareAttacked(cr, 3, color, board) && !isSquareAttacked(cr, 2, color, board))
-        moves.push({ row: cr, col: 2 });
-    }
-  }
-  return moves;
-}
-
-function isInCheck(color, board) {
-  const king = findKing(color, board);
-  return king ? isSquareAttacked(king.row, king.col, color, board) : false;
-}
-
-function isSquareAttacked(row, col, color, board) {
-  const opp = color === 'w' ? 'b' : 'w';
-  for (let r = 0; r < BOARD_SIZE; r++)
-    for (let c = 0; c < BOARD_SIZE; c++) {
-      const p = board[r][c];
-      if (p && p[0] === opp &&
-          getAttackMoves(r, c, board, opp).find(m => m.row === row && m.col === col))
-        return true;
-    }
-  return false;
-}
-
-function getAttackMoves(row, col, board, color) {
-  const piece = board[row][col];
-  if (!piece || piece[0] !== color) return [];
-  switch (piece[1]) {
-    case 'P': return pawnMoves(row, col, board, color);
-    case 'R': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1]]);
-    case 'B': return slidingMoves(row, col, board, color, [[1,1],[1,-1],[-1,1],[-1,-1]]);
-    case 'Q': return slidingMoves(row, col, board, color, [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]);
-    case 'N': return knightMoves(row, col, board, color);
-    case 'K': return kingAdjacentMoves(row, col, board, color);
-    case 'A': return archbishopMoves(row, col, board, color);
-    case 'C': return chancellorMoves(row, col, board, color);
-    default:  return [];
-  }
-}
-
-function kingAdjacentMoves(row, col, board, color) {
-  const moves = [];
-  for (let dr = -1; dr <= 1; dr++)
-    for (let dc = -1; dc <= 1; dc++) {
-      if (dr === 0 && dc === 0) continue;
-      const r = row + dr, c = col + dc;
-      if (inBounds(r, c) && (!board[r][c] || board[r][c][0] !== color))
-        moves.push({ row: r, col: c });
-    }
-  return moves;
-}
-
-function findKing(color, board) {
-  for (let r = 0; r < BOARD_SIZE; r++)
-    for (let c = 0; c < BOARD_SIZE; c++)
-      if (board[r][c] === color + 'K') return { row: r, col: c };
-  return null;
-}
-
-function hasAnyLegalMove(color, board) {
-  for (let r = 0; r < BOARD_SIZE; r++)
-    for (let c = 0; c < BOARD_SIZE; c++) {
-      const p = board[r][c];
-      if (p && p[0] === color && getLegalMoves(r, c, board, color).length > 0) return true;
-    }
-  return false;
-}
-
-function simulateMove(board, fromRow, fromCol, toRow, toCol) {
-  const next  = board.map(r => [...r]);
-  const piece = next[fromRow][fromCol];
-  const color = piece[0], type = piece[1];
-  next[toRow][toCol] = piece;
-  next[fromRow][fromCol] = null;
-  if (type === 'P' && state.enPassantTarget?.row === toRow && state.enPassantTarget?.col === toCol)
-    next[color === 'w' ? toRow + 1 : toRow - 1][toCol] = null;
-  if (type === 'K' && Math.abs(toCol - fromCol) === 2) {
-    const rf = toCol > fromCol ? 7 : 0;
-    const rt = toCol > fromCol ? toCol - 1 : toCol + 1;
-    next[fromRow][rt] = color + 'R';
-    next[fromRow][rf] = null;
-  }
-  return next;
-}
-
-// =====================================================
-// 유틸리티
-// =====================================================
-
-function inBounds(r, c) { return r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE; }
 
 function clearSelection() {
   state.selected      = null;

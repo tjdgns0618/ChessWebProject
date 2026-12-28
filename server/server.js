@@ -33,109 +33,101 @@ const gm = new GameManager();
 // Socket.IO 이벤트
 // =====================================================
 
-io.on('connection', (socket) => {
-  console.log(`[connect]    ${socket.id}`);
+function finish(roomId, room, result) {
+  clearTimeout(room.timer);
+  room.gameOver = true;
+  io.to(roomId).emit('game_over', { result });
+}
 
-  // ── 방 만들기 ──────────────────────────────────────
-  socket.on('create_room', (payload) => {
-    const expandedMode = !!(payload && payload.expandedMode);
+function timeLeft(room) {
+  return room.remaining[room.currentTurn] - (performance.now() - room.turnStarted);
+}
+
+function expire(roomId, room) {
+  if (timeLeft(room) > 0) return false;
+  finish(roomId, room, { winner: room.currentTurn === 'w' ? 'b' : 'w', reason: 'timeout' });
+  return true;
+}
+
+function schedule(roomId, room) {
+  clearTimeout(room.timer);
+  if (room.gameOver || expire(roomId, room)) return;
+  room.timer = setTimeout(() => schedule(roomId, room), Math.ceil(timeLeft(room)));
+}
+
+function start(roomId, event) {
+  const room = gm.getRoom(roomId);
+  for (const color of ['w', 'b']) {
+    io.to(room.players[color]).emit(event, { color, roomId, expandedMode: room.expandedMode });
+  }
+  schedule(roomId, room);
+}
+
+io.on('connection', socket => {
+  socket.on('create_room', payload => {
+    const expandedMode = payload?.expandedMode === true;
     const roomId = gm.createRoom(socket.id, expandedMode);
+    if (!roomId) return socket.emit('join_error', { message: '이미 방에 참가 중입니다.' });
     socket.join(roomId);
     socket.emit('room_created', { roomId, expandedMode });
-    console.log(`[room]       created ${roomId} by ${socket.id}${expandedMode ? ' (확장판)' : ''}`);
   });
 
-  // ── 방 참가 ────────────────────────────────────────
-  socket.on('join_room', ({ roomId }) => {
+  socket.on('join_room', payload => {
+    const roomId = payload?.roomId;
     const result = gm.joinRoom(roomId, socket.id);
-
-    if (!result.ok) {
-      socket.emit('join_error', { message: result.message });
-      return;
-    }
-
+    if (!result.ok) return socket.emit('join_error', { message: result.message });
     socket.join(roomId);
-    const room = gm.getRoom(roomId);
-
-    // 두 플레이어에게 색상 배정 및 게임 시작 알림
-    io.to(room.players.w).emit('game_start', { color: 'w', roomId, expandedMode: room.expandedMode });
-    io.to(room.players.b).emit('game_start', { color: 'b', roomId, expandedMode: room.expandedMode });
-
-    console.log(`[game]       start ${roomId} | W:${room.players.w} B:${room.players.b}`);
+    start(roomId, 'game_start');
   });
 
-  // ── 기물 이동 ──────────────────────────────────────
-  socket.on('move_piece', ({ roomId, move }) => {
-    const room = gm.getRoom(roomId);
-    if (!room) return;
-
-    const myColor = room.players.w === socket.id ? 'w' : 'b';
-    if (room.currentTurn !== myColor) return;
-
-    const updated = gm.applyMove(roomId, move);
-    if (!updated) return;
-
-    // 상대방에게 이동 전파
-    socket.to(roomId).emit('opponent_move', { move });
-
-    if (updated.gameOver) {
-      io.to(roomId).emit('game_over', { result: updated.result });
-      console.log(`[game]       over ${roomId} — ${JSON.stringify(updated.result)}`);
-    }
+  socket.on('move_piece', payload => {
+    const roomId = payload?.roomId;
+    const room = gm.activeRoom(roomId, socket.id);
+    if (!room || room.gameOver || expire(roomId, room)) return;
+    const color = room.currentTurn;
+    const remaining = timeLeft(room);
+    const { fromRow, fromCol, toRow, toCol } = payload?.move ?? {};
+    const move = { fromRow, fromCol, toRow, toCol };
+    const updated = gm.applyMove(roomId, move, socket.id);
+    if (!updated) return socket.emit('move_rejected', { roomId });
+    room.remaining[color] = remaining;
+    room.turnStarted = performance.now();
+    io.to(roomId).emit('move_applied', { roomId, move, remaining: room.remaining });
+    if (updated.gameOver) finish(roomId, room, updated.result);
+    else schedule(roomId, room);
   });
 
-  // ── 다시하기 요청 ──────────────────────────────────
-  socket.on('request_rematch', ({ roomId }) => {
+  socket.on('request_rematch', payload => {
+    const roomId = payload?.roomId;
     const result = gm.requestRematch(roomId, socket.id);
     if (!result) return;
-
-    if (result.bothReady) {
-      const room = gm.getRoom(roomId);
-      // 색상 유지하여 게임 재시작
-      io.to(room.players.w).emit('rematch_start', { color: 'w', roomId, expandedMode: room.expandedMode });
-      io.to(room.players.b).emit('rematch_start', { color: 'b', roomId, expandedMode: room.expandedMode });
-      console.log(`[rematch]    ${roomId}`);
-    } else {
-      // 한 명만 요청 → 상대방에게 알림
+    if (result.bothReady) start(roomId, 'rematch_start');
+    else {
       socket.to(roomId).emit('rematch_requested');
       socket.emit('rematch_waiting');
     }
   });
 
-  // ── 시간 초과 ──────────────────────────────────────
-  socket.on('timeout', ({ roomId }) => {
-    const room = gm.getRoom(roomId);
-    if (!room || room.gameOver) return;
-    const loser  = room.players.w === socket.id ? 'w' : 'b';
-    const winner = loser === 'w' ? 'b' : 'w';
-    room.gameOver = true;
-    io.to(roomId).emit('game_over', { result: { winner, reason: 'timeout' } });
-    console.log(`[timeout]    ${roomId} — ${loser} timed out`);
+  socket.on('resign', payload => {
+    const roomId = payload?.roomId;
+    const room = gm.activeRoom(roomId, socket.id);
+    if (!room || room.gameOver || expire(roomId, room)) return;
+    finish(roomId, room, { winner: room.players.w === socket.id ? 'b' : 'w', reason: 'resign' });
   });
 
-  // ── 기권 ───────────────────────────────────────────
-  socket.on('resign', ({ roomId }) => {
-    const room = gm.getRoom(roomId);
-    if (!room || room.gameOver) return;
-    const loser  = room.players.w === socket.id ? 'w' : 'b';
-    const winner = loser === 'w' ? 'b' : 'w';
-    room.gameOver = true;
-    io.to(roomId).emit('game_over', { result: { winner, reason: 'resign' } });
-    console.log(`[resign]     ${roomId} — ${loser} resigned`);
-  });
-
-  // ── 연결 해제 ──────────────────────────────────────
-  socket.on('disconnect', () => {
-    console.log(`[disconnect] ${socket.id}`);
+  function leave() {
     const roomId = gm.findRoomByPlayer(socket.id);
-    if (roomId) {
-      socket.to(roomId).emit('opponent_disconnected');
-      gm.removeRoom(roomId);
-    }
-  });
+    if (!roomId) return;
+    socket.to(roomId).emit('opponent_disconnected');
+    io.in(roomId).socketsLeave(roomId);
+    gm.removeRoom(roomId);
+  }
+  socket.on('leave_room', leave);
+  socket.on('disconnect', leave);
 });
 
-// ── 서버 시작 ─────────────────────────────────────────
-server.listen(PORT, () => {
+if (require.main === module) server.listen(PORT, () => {
   console.log(`Chess server running at http://localhost:${PORT}`);
 });
+
+module.exports = { server, io, gm };

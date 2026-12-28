@@ -74,7 +74,7 @@
     <!-- ===== 확장 모드 난이도 선택 화면 ===== -->
     <div class="bot-select hidden" id="ext-select">
       <h2>🏰 양성훈 체스 확장판 (10x10) | Archbishop &amp; Chancellor</h2>
-      <p class="lobby-desc">대주교(A)·사령관(C) 추가 / 캐슬링 없음</p>
+      <p class="lobby-desc">대주교(A)는 비숍과 나이트처럼, 사령관(C)은 룩과 나이트처럼 움직입니다. 캐슬링은 없으며 폰은 자동으로 퀸이 됩니다.</p>
       <div class="lobby-card">
         <button class="btn btn-primary btn-full" data-diff="easy">쉬움 (Easy)</button>
         <button class="btn btn-primary btn-full" data-diff="normal">보통 (Normal)</button>
@@ -92,6 +92,7 @@
         <button class="btn btn-copy" id="btn-copy">복사 (Copy)</button>
       </div>
       <p class="waiting-hint">위 코드를 상대방에게 공유하세요.</p>
+      <button class="btn" id="btn-cancel">대기 취소</button>
     </div>
 
     <!-- ===== 게임 화면 ===== -->
@@ -160,6 +161,7 @@
 
   </div><!-- /app -->
 
+  <script src="rules.js"></script>
   <script src="chess.js"></script>
   <script src="bot.js"></script>
   <script src="/socket.io/socket.io.js"></script>

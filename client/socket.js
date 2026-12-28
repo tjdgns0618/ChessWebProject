@@ -3,6 +3,20 @@
 // =====================================================
 
 const socket = io();
+let movePending = false;
+
+function lockLobby(locked) {
+  for (const button of [btnCreate, btnJoin, btnVsBot, btnVsExt]) button.disabled = locked;
+}
+
+function beginRequest() {
+  if (!socket.connected) {
+    setLobbyStatus('서버 연결 후 다시 시도해 주세요.', true);
+    return false;
+  }
+  lockLobby(true);
+  return true;
+}
 
 // ── 화면 요소 ─────────────────────────────────────────
 const lobbyEl       = document.getElementById('lobby');
@@ -47,6 +61,7 @@ function setLobbyStatus(msg, isError) {
 
 // ── 방 만들기 ─────────────────────────────────────────
 btnCreate.addEventListener('click', () => {
+  if (!beginRequest()) return;
   setLobbyStatus('방을 만드는 중... | Creating room...', false);
   socket.emit('create_room', { expandedMode: !!chkExtRoom?.checked });
 });
@@ -58,6 +73,7 @@ btnJoin.addEventListener('click', () => {
     setLobbyStatus('방 코드를 입력해주세요. | Enter a room code.', true);
     return;
   }
+  if (!beginRequest()) return;
   setLobbyStatus('참가 중... | Joining...', false);
   socket.emit('join_room', { roomId });
 });
@@ -128,7 +144,13 @@ btnResign.addEventListener('click', () => {
 });
 
 // ── 로비로 돌아가기 ───────────────────────────────────
-btnLobby.addEventListener('click', () => {
+document.getElementById('btn-cancel').addEventListener('click', returnToLobby);
+btnLobby.addEventListener('click', returnToLobby);
+function returnToLobby() {
+  if (state.roomId && socket.connected) socket.emit('leave_room');
+  stopTimer();
+  lockLobby(false);
+  movePending = false;
   state.roomId        = null;
   state.gameOver      = false;
   state.botMode       = false;
@@ -137,7 +159,7 @@ btnLobby.addEventListener('click', () => {
   inputRoomId.value = '';
   setLobbyStatus('', false);
   showScreen('lobby');
-});
+}
 
 // ── 다시하기 (게임 종료 후) ────────────────────────────
 if (btnRematch) {
@@ -187,11 +209,13 @@ socket.on('room_created', ({ roomId, expandedMode }) => {
 
 // 참가 오류
 socket.on('join_error', ({ message }) => {
+  lockLobby(false);
   setLobbyStatus(message, true);
 });
 
 // ── 게임 시작 공통 처리 ───────────────────────────────
 function startGame(color, roomId, expandedMode) {
+  movePending = false;
   state.myColor      = color;
   state.roomId       = roomId;
   state.botMode      = false;
@@ -215,13 +239,24 @@ socket.on('game_start', ({ color, roomId, expandedMode }) => {
   startGame(color, roomId, expandedMode);
 });
 
-// 상대방 이동 수신 → 원본 함수로 직접 적용 (서버 재전송 없음)
-socket.on('opponent_move', ({ move }) => {
+// 양쪽 모두 서버가 승인한 수만 반영한다.
+socket.on('move_applied', ({ roomId, move, remaining }) => {
+  if (state.roomId !== roomId) return;
+  movePending = false;
   _origApplyMove(move.fromRow, move.fromCol, move.toRow, move.toCol);
+  for (const color of ['w', 'b']) state.timers[color] = Math.ceil(remaining[color] / 1000);
+  renderAllTimers();
+});
+
+socket.on('move_rejected', ({ roomId }) => {
+  if (state.roomId !== roomId) return;
+  movePending = false;
+  setStatus('이동할 수 없습니다. 다시 선택해 주세요.');
 });
 
 // 게임 종료
 socket.on('game_over', ({ result }) => {
+  if (!state.roomId) return;
   state.gameOver = true;
   stopTimer();
   let msg = '';
@@ -264,32 +299,37 @@ socket.on('rematch_start', ({ color, roomId, expandedMode }) => {
   startGame(color, roomId, expandedMode);
 });
 
-// 상대방 연결 해제
-socket.on('opponent_disconnected', () => {
+function endSession(message) {
+  if (!state.roomId) return;
+  state.roomId = null;
+  stopTimer();
   state.gameOver = true;
-  setStatus('⚠️ 상대방이 연결을 끊었습니다. | Opponent disconnected.');
-  onGameOver();
-});
+  resetRematchBtn();
+  btnResign.disabled = true;
+  setStatus(message);
+}
 
+socket.on('opponent_disconnected', () => endSession('상대방이 방을 나갔습니다.'));
 socket.on('disconnect', () => {
-  setStatus('⚠️ 서버 연결이 끊어졌습니다. | Disconnected from server.');
+  lockLobby(false);
+  if (state.botMode) return;
+  if (!waitingEl.classList.contains('hidden')) returnToLobby();
+  setLobbyStatus('서버 연결이 끊어졌습니다.', true);
+  endSession('서버 연결이 끊어졌습니다. 로비로 돌아가 주세요.');
 });
-
-// =====================================================
-// chess.js applyMove 래핑 — 서버로 이동 전송
-// =====================================================
+socket.on('connect', () => setLobbyStatus('', false));
 
 const _origApplyMove = applyMove;
 
 window.applyMove = function(fromRow, fromCol, toRow, toCol) {
   if (state.roomId) {
-    if (state.currentTurn !== state.myColor) return;
-    _origApplyMove(fromRow, fromCol, toRow, toCol);
+    if (movePending || state.gameOver || !socket.connected || state.currentTurn !== state.myColor) return;
+    movePending = true;
     socket.emit('move_piece', {
       roomId: state.roomId,
       move:   { fromRow, fromCol, toRow, toCol },
     });
-  } else {
+  } else if (state.botMode) {
     _origApplyMove(fromRow, fromCol, toRow, toCol);
   }
 };

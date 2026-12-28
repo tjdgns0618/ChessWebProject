@@ -1,18 +1,18 @@
 // =====================================================
 // bot.js — 클라이언트 측 봇 AI (쉬움/보통/어려움)
-// chess.js 의 getLegalMoves / simulateMove / isInCheck 재사용
+// rules.js 공유
 // =====================================================
 
 const PIECE_VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 1000, A: 7, C: 9 };
 
 // ── 색상의 모든 합법 수 열거 ──────────────────────────
-function enumerateAllLegalMoves(board, color) {
+function enumerateAllLegalMoves(board, color, position = state) {
   const moves = [];
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board.length; c++) {
       const p = board[r][c];
       if (!p || p[0] !== color) continue;
-      const ls = getLegalMoves(r, c, board, color);
+      const ls = Rules.getLegalMoves(r, c, board, color, position.enPassantTarget, position.castling);
       for (const m of ls) {
         moves.push({ fromRow: r, fromCol: c, toRow: m.row, toCol: m.col });
       }
@@ -24,8 +24,8 @@ function enumerateAllLegalMoves(board, color) {
 // ── 평가 함수 (양수 = 백 유리, 음수 = 흑 유리) ────────
 function evaluateMaterial(board) {
   let sum = 0;
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board.length; c++) {
       const p = board[r][c];
       if (!p) continue;
       const v = PIECE_VALUE[p[1]];
@@ -38,9 +38,9 @@ function evaluateMaterial(board) {
 function evaluatePosition(board) {
   // 단순: 중앙 진출 N/B/A/C + 전진 폰
   let bonus = 0;
-  const center = (BOARD_SIZE - 1) / 2;
-  for (let r = 0; r < BOARD_SIZE; r++) {
-    for (let c = 0; c < BOARD_SIZE; c++) {
+  const center = (board.length - 1) / 2;
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board.length; c++) {
       const p = board[r][c];
       if (!p) continue;
       const sign = p[0] === 'w' ? 1 : -1;
@@ -48,7 +48,7 @@ function evaluatePosition(board) {
         const dist = Math.abs(center - r) + Math.abs(center - c);
         bonus += sign * (3 - dist) * 0.05;
       } else if (p[1] === 'P') {
-        const advance = p[0] === 'w' ? (BOARD_SIZE - 2 - r) : (r - 1);
+        const advance = p[0] === 'w' ? (board.length - 2 - r) : (r - 1);
         bonus += sign * advance * 0.05;
       }
     }
@@ -68,7 +68,8 @@ function pickBotMove(board, color, difficulty) {
     case 'easy':       return Promise.resolve(pickRandom(moves));
     case 'normal':     return Promise.resolve(pickGreedy(board, color, moves));
     case 'hard':       return Promise.resolve(pickMinimaxRoot(board, color, moves, 2));
-    case 'super-hard': return pickStockfishMove(board, color);
+    case 'super-hard': return board.length === 8 ? pickStockfishMove(board, color, moves)
+      : Promise.resolve(pickMinimaxRoot(board, color, moves, 2));
     default:           return Promise.resolve(pickRandom(moves));
   }
 }
@@ -83,10 +84,10 @@ function pickGreedy(board, color, moves) {
   const opp = color === 'w' ? 'b' : 'w';
   let best = moves[0], bestScore = -Infinity;
   for (const m of moves) {
-    const target = board[m.toRow][m.toCol];
-    let score = target ? PIECE_VALUE[target[1]] : 0;
-    const next = simulateMove(board, m.fromRow, m.fromCol, m.toRow, m.toCol);
-    if (isInCheck(opp, next)) score += 0.3;
+    const next = Rules.nextPosition(board, m, state.enPassantTarget, state.castling);
+    let score = next.captured ? PIECE_VALUE[next.captured[1]] : 0;
+    if (board[m.fromRow][m.fromCol][1] === 'P' && next.board[m.toRow][m.toCol][1] === 'Q') score += 8;
+    if (Rules.isInCheck(opp, next.board)) score += 0.3;
     score += (Math.random() - 0.5);  // ±0.5 jitter
     if (score > bestScore) { bestScore = score; best = m; }
   }
@@ -107,7 +108,7 @@ function pickMinimaxRoot(board, color, moves, depth) {
   let bestScore = maximizing ? -Infinity : Infinity;
   let alpha = -Infinity, beta = Infinity;
   for (const m of moves) {
-    const next = simulateMove(board, m.fromRow, m.fromCol, m.toRow, m.toCol);
+    const next = Rules.nextPosition(board, m, state.enPassantTarget, state.castling);
     const score = minimax(next, depth - 1, alpha, beta, opp);
     if (maximizing) {
       if (score > bestScore) { bestScore = score; best = m; }
@@ -120,11 +121,12 @@ function pickMinimaxRoot(board, color, moves, depth) {
   return best;
 }
 
-function minimax(board, depth, alpha, beta, color) {
-  if (depth === 0) return evaluateBoard(board);
-  const moves = enumerateAllLegalMoves(board, color);
+function minimax(position, depth, alpha, beta, color) {
+  const { board } = position;
+  if (depth === 0 && Rules.hasAnyLegalMove(color, board, position.enPassantTarget, position.castling)) return evaluateBoard(board);
+  const moves = enumerateAllLegalMoves(board, color, position);
   if (moves.length === 0) {
-    if (isInCheck(color, board)) return color === 'w' ? -10000 : 10000;
+    if (Rules.isInCheck(color, board)) return color === 'w' ? -10000 : 10000;
     return 0; // 스테일메이트
   }
   const maximizing = color === 'w';
@@ -137,7 +139,7 @@ function minimax(board, depth, alpha, beta, color) {
     return vb - va;
   });
   for (const m of moves) {
-    const next = simulateMove(board, m.fromRow, m.fromCol, m.toRow, m.toCol);
+    const next = Rules.nextPosition(board, m, position.enPassantTarget, position.castling);
     const score = minimax(next, depth - 1, alpha, beta, opp);
     if (maximizing) {
       if (score > best) best = score;
@@ -170,7 +172,8 @@ function initStockfish() {
     try {
       const code = `importScripts('${STOCKFISH_CDN}');`;
       const blob = new Blob([code], { type: 'application/javascript' });
-      _sfWorker  = new Worker(URL.createObjectURL(blob));
+      const url = URL.createObjectURL(blob);
+      try { _sfWorker = new Worker(url); } finally { URL.revokeObjectURL(url); }
 
       _sfWorker.onmessage = (e) => {
         const line = typeof e.data === 'string' ? e.data : '';
@@ -198,30 +201,48 @@ function initStockfish() {
   return _sfInitPr;
 }
 
-async function pickStockfishMove(board, color) {
+function resetWorker() {
+  _sfWorker?.terminate();
+  _sfWorker = _sfPending = _sfInitPr = null;
+  _sfReady = false;
+}
+
+async function pickStockfishMove(board, color, moves) {
+  let timer;
   try {
-    await initStockfish();
-  } catch (e) {
-    console.warn('[stockfish] 로드 실패, hard 폴백', e);
-    return pickMinimaxRoot(board, color, enumerateAllLegalMoves(board, color), 2);
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Stockfish timeout')), STOCKFISH_TIME + 8000);
+    });
+    await Promise.race([initStockfish(), timeout]);
+    if (state.board !== board || !state.botMode || state.gameOver) return null;
+    const response = new Promise(resolve => {
+      _sfPending = resolve;
+      _sfWorker.postMessage('position fen ' + boardToFen(board, color));
+      _sfWorker.postMessage('go movetime ' + STOCKFISH_TIME);
+    });
+    const uci = await Promise.race([response, timeout]);
+    if (state.board !== board || !state.botMode || state.gameOver) return null;
+    if (uci && /^[a-h][1-8][a-h][1-8]q?$/.test(uci)) {
+      const move = uciMoveToMove(uci);
+      if (Rules.isLegalMove(board, move, state.enPassantTarget, state.castling) &&
+          board[move.fromRow][move.fromCol][0] === color) return move;
+    }
+    throw new Error('Invalid Stockfish move');
+  } catch (error) {
+    if (state.board !== board || !state.botMode || state.gameOver) return null;
+    resetWorker();
+    console.warn('[stockfish] 어려움으로 대체', error);
+    return pickMinimaxRoot(board, color, moves, 2);
+  } finally {
+    clearTimeout(timer);
   }
-  const fen = boardToFen(board, color);
-  return new Promise((resolve) => {
-    _sfPending = (uci) => {
-      if (!uci || uci === '(none)') { resolve(null); return; }
-      resolve(uciMoveToMove(uci));
-    };
-    _sfWorker.postMessage('position fen ' + fen);
-    _sfWorker.postMessage('go movetime ' + STOCKFISH_TIME);
-  });
 }
 
-// 새 게임 시작 시 Stockfish 내부 상태 초기화
 function notifyBotGameStart() {
-  if (_sfWorker && _sfReady) _sfWorker.postMessage('ucinewgame');
+  if (_sfPending || !_sfReady) resetWorker();
+  else _sfWorker.postMessage('ucinewgame');
 }
 
-// ── 보드 → FEN ────────────────────────────────────────
 function boardToFen(board, color) {
   let fen = '';
   for (let r = 0; r < 8; r++) {
